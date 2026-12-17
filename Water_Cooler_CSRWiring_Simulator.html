@@ -1,0 +1,1889 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Water Cooler CSR Wiring Simulator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Malayalam:wght@400;600;700&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    body {
+      font-family: 'Inter', 'Noto Sans Malayalam', system-ui, -apple-system, sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+      overflow-x: hidden;
+    }
+
+    /* SVG Schematic Canvas */
+    #schematic-svg {
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      background-color: #ffffff;
+      background-image: radial-gradient(#e2e8f0 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+
+    /* Terminal Styling */
+    .terminal-group { cursor: pointer; }
+    .terminal-group .terminal-ring {
+      transition: r 0.15s ease, stroke-width 0.15s ease, fill 0.15s ease;
+    }
+    .terminal-group:hover .terminal-ring {
+      stroke-width: 3;
+      fill: #dbeafe;
+    }
+    .terminal-selected .terminal-ring {
+      fill: #3b82f6 !important;
+      stroke: #1d4ed8 !important;
+      stroke-width: 3.5 !important;
+    }
+
+    /* Info ("i") Badges on Components */
+    .info-badge { cursor: pointer; }
+    .info-badge:hover circle { fill: #2563eb; }
+    .info-badge:hover text { fill: #ffffff; }
+
+    /* Hint Pulse Animation */
+    @keyframes hintPulse {
+      0% { r: 10; opacity: 0.95; stroke-width: 3; }
+      70% { r: 23; opacity: 0; stroke-width: 1; }
+      100% { r: 23; opacity: 0; stroke-width: 1; }
+    }
+    .hint-pulse-ring {
+      fill: none;
+      stroke: #f59e0b;
+      pointer-events: none;
+      animation: hintPulse 1.3s cubic-bezier(0.2, 0.8, 0.4, 1) infinite;
+    }
+
+    /* Wire Styling */
+    .wire-hit {
+      fill: none;
+      stroke: transparent;
+      stroke-width: 20;
+      cursor: pointer;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .wire-visible {
+      fill: none;
+      stroke-width: 4;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      pointer-events: none;
+      transition: stroke 0.2s ease, opacity 0.2s ease;
+    }
+    .wire-preview {
+      fill: none;
+      stroke: #3b82f6;
+      stroke-width: 3.5;
+      stroke-dasharray: 8 6;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      pointer-events: none;
+    }
+
+    /* Animated Current Flow Overlay */
+    @keyframes currentFlow {
+      from { stroke-dashoffset: 28; }
+      to { stroke-dashoffset: 0; }
+    }
+    .wire-current-flow {
+      fill: none;
+      stroke: #fef08a;
+      stroke-width: 2.5;
+      stroke-dasharray: 8 20;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      pointer-events: none;
+      animation: currentFlow var(--flow-dur, 0.65s) linear infinite;
+    }
+    .wire-current-neutral {
+      fill: none;
+      stroke: #bfdbfe;
+      stroke-width: 2.5;
+      stroke-dasharray: 8 20;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      pointer-events: none;
+      animation: currentFlow var(--flow-dur, 0.65s) linear infinite;
+    }
+
+    /* Overheating Capacitor Pulse (Fault Mode) */
+    @keyframes overheatGlow {
+      0%, 100% { stroke: #dc2626; filter: drop-shadow(0 0 4px rgba(220, 38, 38, 0.7)); }
+      50% { stroke: #ef4444; filter: drop-shadow(0 0 12px rgba(239, 68, 68, 1)); }
+    }
+    .sc-overheat {
+      animation: overheatGlow 0.6s ease-in-out infinite;
+    }
+
+    /* Mechanical Switch Arm Transition */
+    .mechanical-arm {
+      transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    /* Interactive Component Outline */
+    .sim-clickable { cursor: pointer; }
+    .sim-clickable:hover .interactive-outline {
+      stroke: #2563eb;
+      stroke-width: 2.6;
+    }
+
+    /* Toast */
+    #toast { transition: opacity 0.25s ease, transform 0.25s ease; }
+
+    /* Mobile Portrait Orientation Prompt */
+    #portrait-banner { display: none; }
+    @media (max-width: 768px) and (orientation: portrait) {
+      #portrait-banner.show-prompt { display: flex; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- MOBILE PORTRAIT ROTATE PROMPT -->
+  <div id="portrait-banner" class="show-prompt bg-indigo-600 text-white px-3 py-2 text-xs font-medium items-center justify-between gap-2 z-40">
+    <div class="flex items-center gap-2">
+      <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+      </svg>
+      <span data-i18n="portraitPrompt">Rotate to Landscape mode for easier touch wiring.</span>
+    </div>
+    <button id="btn-dismiss-portrait" type="button" class="px-2 py-0.5 rounded bg-indigo-800 hover:bg-indigo-900 font-bold">✕</button>
+  </div>
+
+  <!-- TOP HEADER & NAVIGATION -->
+  <header class="bg-white border-b border-slate-200 shadow-sm sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+      <!-- Brand -->
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-lg bg-slate-900 text-white flex items-center justify-center font-extrabold text-xs tracking-wider shadow-sm shrink-0">
+          CSR
+        </div>
+        <div>
+          <h1 class="text-sm sm:text-base font-extrabold text-slate-900 leading-tight" data-i18n="appTitle">
+            Water Cooler CSR Wiring Simulator
+          </h1>
+          <p class="text-[11px] text-slate-500 font-medium" data-i18n="appSubtitle">
+            ITI RACT Interactive Workbench • Tap (i) on components to learn
+          </p>
+        </div>
+      </div>
+
+      <!-- Section Mode Switcher (Tab 1 vs Tab 2) -->
+      <div class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
+        <button id="tab-wiring" type="button"
+          class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold bg-white text-slate-900 shadow-sm transition"
+          data-i18n="tabWiring">
+          Wiring & Simulation
+        </button>
+        <button id="tab-troubleshoot" type="button"
+          class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 transition"
+          data-i18n="tabTroubleshoot">
+          Troubleshooting & Faults
+        </button>
+      </div>
+
+      <!-- Global Utility Buttons (Language, Landscape, Power) -->
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Malayalam / English Toggle -->
+        <button id="btn-lang" type="button"
+          class="px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold border border-indigo-200 bg-indigo-50 text-indigo-800 hover:bg-indigo-100 active:scale-95 transition">
+          മലയാളം
+        </button>
+
+        <!-- Landscape Button -->
+        <button id="btn-landscape" type="button"
+          class="px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 active:scale-95 transition flex items-center gap-1">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <rect x="3" y="6" width="18" height="12" rx="2" />
+          </svg>
+          <span class="hidden sm:inline" data-i18n="btnLandscape">Landscape</span>
+        </button>
+
+        <!-- Slow-Mo Toggle -->
+        <button id="btn-slowmo" type="button"
+          class="px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 active:scale-95 transition">
+          <span id="slowmo-label">Normal 1x</span>
+        </button>
+
+        <!-- Main Power Switch -->
+        <button id="btn-power" type="button"
+          class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold border border-slate-700 bg-slate-800 text-white hover:bg-slate-900 active:scale-95 transition flex items-center gap-1.5 shadow-sm">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5.636 5.636a9 9 0 1012.728 0M12 3v9" />
+          </svg>
+          <span id="power-btn-label">Power: OFF</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- SUB-TOOLBAR: WIRING CONTROLS (Visible in Tab 1) -->
+    <div id="wiring-toolbar" class="bg-slate-50 border-t border-slate-200 px-3 sm:px-5 py-2">
+      <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+        <!-- Left: Wire Color Selector -->
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-xs font-bold text-slate-600 mr-1" data-i18n="wireColorLabel">Wire Color:</span>
+          <button type="button" data-color="red" class="color-btn px-2.5 py-1 rounded-lg text-xs font-bold border-2 border-transparent bg-white text-slate-700 hover:bg-red-50 flex items-center gap-1.5 shadow-sm">
+            <span class="w-3 h-3 rounded-full bg-red-600"></span>
+            <span data-i18n="colorRed">Red (P)</span>
+          </button>
+          <button type="button" data-color="blue" class="color-btn px-2.5 py-1 rounded-lg text-xs font-bold border-2 border-transparent bg-white text-slate-700 hover:bg-blue-50 flex items-center gap-1.5 shadow-sm">
+            <span class="w-3 h-3 rounded-full bg-blue-600"></span>
+            <span data-i18n="colorBlue">Blue (N)</span>
+          </button>
+          <button type="button" data-color="amber" class="color-btn px-2.5 py-1 rounded-lg text-xs font-bold border-2 border-transparent bg-white text-slate-700 hover:bg-amber-50 flex items-center gap-1.5 shadow-sm">
+            <span class="w-3 h-3 rounded-full bg-amber-500"></span>
+            <span data-i18n="colorAmber">Yellow (Cap/S)</span>
+          </button>
+          <button type="button" data-color="slate" class="color-btn px-2.5 py-1 rounded-lg text-xs font-bold border-2 border-slate-900 bg-slate-200 text-slate-900 flex items-center gap-1.5 shadow-sm">
+            <span class="w-3 h-3 rounded-full bg-slate-700"></span>
+            <span data-i18n="colorSlate">Default</span>
+          </button>
+        </div>
+
+        <!-- Right: Status, Hint, Exam, Auto-Wire, Undo, Reset -->
+        <div class="flex flex-wrap items-center gap-1.5">
+          <!-- Connection Status Badge -->
+          <div id="status-badge" class="px-2.5 py-1 rounded-lg text-xs font-bold border bg-white text-slate-700 border-slate-300 flex items-center gap-1.5">
+            <span id="status-dot" class="w-2.5 h-2.5 rounded-full bg-slate-400"></span>
+            <span id="status-text">0 / 13</span>
+          </div>
+
+          <!-- Exam Mode Timer & Mistakes (Visible when Exam Mode ON) -->
+          <div id="exam-hud" class="hidden px-2.5 py-1 rounded-lg text-xs font-bold border bg-purple-100 text-purple-900 border-purple-300 flex items-center gap-2">
+            <span>⏱ <span id="exam-timer">00:00</span></span>
+            <span>|</span>
+            <span><span data-i18n="mistakesLabel">Mistakes</span>: <span id="exam-mistakes">0</span></span>
+          </div>
+
+          <!-- Exam / Challenge Mode Toggle -->
+          <button id="btn-exam" type="button"
+            class="px-2.5 py-1 rounded-lg text-xs font-bold border border-purple-300 bg-purple-50 text-purple-800 hover:bg-purple-100 active:scale-95 transition">
+            <span id="exam-btn-label" data-i18n="btnExam">Exam Mode</span>
+          </button>
+
+          <!-- Hint Toggle -->
+          <button id="btn-hint" type="button"
+            class="px-2.5 py-1 rounded-lg text-xs font-semibold border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 active:scale-95 transition">
+            <span id="hint-btn-label">Hint: OFF</span>
+          </button>
+
+          <!-- Clear Wrong (Visible when Hint ON and wrong wires exist) -->
+          <button id="btn-clear-wrong" type="button"
+            class="hidden px-2.5 py-1 rounded-lg text-xs font-bold border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 active:scale-95 transition"
+            data-i18n="btnClearWrong">
+            Clear Wrong
+          </button>
+
+          <!-- Auto-Wire -->
+          <button id="btn-autowire" type="button"
+            class="px-2.5 py-1 rounded-lg text-xs font-bold border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 active:scale-95 transition"
+            data-i18n="btnAutoWire">
+            Auto-Wire
+          </button>
+
+          <!-- Undo -->
+          <button id="btn-undo" type="button"
+            class="px-2.5 py-1 rounded-lg text-xs font-semibold border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 active:scale-95 transition"
+            data-i18n="btnUndo">
+            Undo
+          </button>
+
+          <!-- Reset -->
+          <button id="btn-reset" type="button"
+            class="px-2.5 py-1 rounded-lg text-xs font-semibold border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 active:scale-95 transition"
+            data-i18n="btnReset">
+            Reset
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- SUB-TOOLBAR: TROUBLESHOOTING & FAULT SELECTOR (Visible in Tab 2) -->
+    <div id="troubleshoot-toolbar" class="hidden bg-amber-50/70 border-t border-amber-200 px-3 sm:px-5 py-2.5">
+      <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-xs font-extrabold text-amber-900 uppercase tracking-wide mr-1" data-i18n="selectFaultLabel">Select Fault:</span>
+          <button type="button" data-fault="normal" class="fault-btn px-2.5 py-1 rounded-lg text-xs font-bold border bg-emerald-600 text-white border-emerald-700 shadow-sm" data-i18n="faultNormal">Normal</button>
+          <button type="button" data-fault="open_sc" class="fault-btn px-2.5 py-1 rounded-lg text-xs font-semibold border bg-white text-slate-700 border-slate-300 hover:bg-slate-50" data-i18n="faultOpenSC">Open Start Cap (SC)</button>
+          <button type="button" data-fault="stuck_relay" class="fault-btn px-2.5 py-1 rounded-lg text-xs font-semibold border bg-white text-slate-700 border-slate-300 hover:bg-slate-50" data-i18n="faultStuckRelay">Stuck-Closed Relay (1-2)</button>
+          <button type="button" data-fault="open_rc" class="fault-btn px-2.5 py-1 rounded-lg text-xs font-semibold border bg-white text-slate-700 border-slate-300 hover:bg-slate-50" data-i18n="faultOpenRC">Open Run Cap (RC)</button>
+          <button type="button" data-fault="open_thermostat" class="fault-btn px-2.5 py-1 rounded-lg text-xs font-semibold border bg-white text-slate-700 border-slate-300 hover:bg-slate-50" data-i18n="faultOpenThermostat">Thermostat Stuck Open</button>
+          <button type="button" data-fault="olp_tripped" class="fault-btn px-2.5 py-1 rounded-lg text-xs font-semibold border bg-white text-slate-700 border-slate-300 hover:bg-slate-50" data-i18n="faultOlpTripped">OLP Tripped</button>
+        </div>
+        <button id="btn-reset-olp-fault" type="button" class="hidden px-2.5 py-1 rounded-lg text-xs font-bold bg-red-600 text-white hover:bg-red-700 active:scale-95 transition" data-i18n="btnResetOlp">
+          Reset Tripped OLP
+        </button>
+      </div>
+    </div>
+
+    <!-- HINT BANNER (Visible when Hint ON in Tab 1) -->
+    <div id="hint-banner" class="hidden bg-amber-50 border-t border-amber-200 px-4 py-2">
+      <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm text-amber-900 font-medium">
+        <div class="flex items-center gap-2">
+          <span class="px-2 py-0.5 rounded bg-amber-200 text-amber-950 font-extrabold text-xs" data-i18n="hintTag">HINT</span>
+          <span id="hint-text">Connect Supply P to Thermostat</span>
+        </div>
+        <span class="text-xs text-amber-800" data-i18n="hintLegend">Green = Correct • Red = Wrong (Tap red wire to delete)</span>
+      </div>
+    </div>
+
+    <!-- POST-COMPLETION COLOR-CODE FEEDBACK BANNER (Visible when CONNECTION OK in Tab 1) -->
+    <div id="color-feedback-banner" class="hidden bg-emerald-50 border-t border-emerald-200 px-4 py-2">
+      <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm text-emerald-900 font-medium">
+        <div class="flex items-center gap-2">
+          <span class="px-2 py-0.5 rounded bg-emerald-600 text-white font-bold text-xs">✓</span>
+          <span id="color-feedback-text">Wiring logic approved!</span>
+        </div>
+        <button id="btn-apply-std-colors" type="button"
+          class="hidden px-3 py-1 rounded-lg text-xs font-bold bg-emerald-700 text-white hover:bg-emerald-800 active:scale-95 transition shadow-sm"
+          data-i18n="btnApplyStdColors">
+          Apply Standard Colors
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="toast" class="fixed top-24 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 -translate-y-2">
+    <div id="toast-inner" class="px-4 py-2.5 rounded-xl shadow-lg border text-sm font-semibold flex items-center gap-2 bg-slate-900 text-white border-slate-700">
+      <span id="toast-msg">Message</span>
+    </div>
+  </div>
+
+  <!-- MAIN CONTENT AREA -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-2 sm:px-4 py-3 flex flex-col gap-3">
+    <!-- INTERACTIVE SVG SCHEMATIC WORKSPACE -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden relative">
+      <svg id="schematic-svg" viewBox="0 0 1100 620" class="w-full h-auto block" role="img" aria-label="Water Cooler CSR Wiring Schematic">
+        <defs>
+          <filter id="compShadow" x="-10%" y="-10%" width="120%" height="120%">
+            <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#0f172a" flood-opacity="0.06" />
+          </filter>
+          <filter id="coilGlow" x="-30%" y="-30%" width="160%" height="160%">
+            <feGaussianBlur stdDeviation="4" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        </defs>
+
+        <!-- 1. POWER SUPPLY (LEFT) -->
+        <g id="comp-supply">
+          <rect x="24" y="95" width="96" height="205" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" filter="url(#compShadow)" />
+          <text x="72" y="186" text-anchor="middle" font-size="16" font-weight="800" fill="#0f172a">230V</text>
+          <text x="72" y="208" text-anchor="middle" font-size="13" font-weight="700" fill="#475569">50Hz AC</text>
+          <text x="58" y="135" text-anchor="middle" font-size="18" font-weight="800" fill="#dc2626">P</text>
+          <line x1="72" y1="129" x2="105" y2="129" stroke="#dc2626" stroke-width="3" />
+          <text x="58" y="268" text-anchor="middle" font-size="18" font-weight="800" fill="#2563eb">N</text>
+          <line x1="72" y1="262" x2="105" y2="262" stroke="#2563eb" stroke-width="3" />
+        </g>
+
+        <!-- 2. THERMOSTAT -->
+        <g id="comp-thermostat" class="sim-clickable" onclick="toggleThermostatFromSVG()">
+          <text x="235" y="88" text-anchor="middle" font-size="15" font-weight="700" fill="#0f172a">Thermostat</text>
+          <rect class="interactive-outline" x="175" y="102" width="120" height="54" rx="10" fill="#ffffff" stroke="#334155" stroke-width="2" filter="url(#compShadow)" />
+          <line x1="175" y1="129" x2="210" y2="129" stroke="#334155" stroke-width="2.5" />
+          <line x1="260" y1="129" x2="295" y2="129" stroke="#334155" stroke-width="2.5" />
+          <circle cx="210" cy="129" r="3.5" fill="#334155" />
+          <circle cx="260" cy="129" r="3.5" fill="#334155" />
+          <g id="thermostat-blade" class="mechanical-arm" style="transform-origin: 210px 129px;">
+            <line x1="210" y1="129" x2="262" y2="129" stroke="#0f172a" stroke-width="3" stroke-linecap="round" />
+            <line x1="227" y1="120" x2="235" y2="138" stroke="#0f172a" stroke-width="2" />
+            <line x1="238" y1="120" x2="246" y2="138" stroke="#0f172a" stroke-width="2" />
+          </g>
+          <text id="thermostat-svg-status" x="235" y="172" text-anchor="middle" font-size="11" font-weight="700" fill="#16a34a">CLOSED</text>
+        </g>
+        <!-- Info Badge: Thermostat -->
+        <g class="info-badge" onclick="openComponentModal('thermostat')">
+          <circle cx="294" cy="96" r="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5" />
+          <text x="294" y="100" text-anchor="middle" font-size="11" font-weight="800" fill="#2563eb">i</text>
+        </g>
+
+        <!-- 3. FAN MOTOR (FM) & FAN CAPACITOR (FC) -->
+        <g id="comp-fan">
+          <text x="275" y="230" text-anchor="middle" font-size="14" font-weight="700" fill="#334155">FC</text>
+          <path d="M 358 205 L 308 205 L 308 218" fill="none" stroke="#475569" stroke-width="2.2" />
+          <path d="M 358 245 L 308 245 L 308 232" fill="none" stroke="#475569" stroke-width="2.2" />
+          <line x1="296" y1="218" x2="320" y2="218" stroke="#0f172a" stroke-width="3" />
+          <line x1="296" y1="232" x2="320" y2="232" stroke="#0f172a" stroke-width="3" />
+          <circle cx="388" cy="225" r="34" fill="#ffffff" stroke="#334155" stroke-width="2.2" filter="url(#compShadow)" />
+          <g id="fan-rotor" style="transform-origin: 388px 225px;">
+            <path d="M 388 225 C 380 205, 396 205, 388 225 Z" fill="#cbd5e1" stroke="#64748b" stroke-width="1" />
+            <path d="M 388 225 C 408 217, 408 233, 388 225 Z" fill="#cbd5e1" stroke="#64748b" stroke-width="1" />
+            <path d="M 388 225 C 396 245, 380 245, 388 225 Z" fill="#cbd5e1" stroke="#64748b" stroke-width="1" />
+            <path d="M 388 225 C 368 233, 368 217, 388 225 Z" fill="#cbd5e1" stroke="#64748b" stroke-width="1" />
+            <circle cx="388" cy="225" r="11" fill="#ffffff" stroke="#64748b" stroke-width="1.2" />
+          </g>
+          <text x="388" y="230" text-anchor="middle" font-size="13" font-weight="800" fill="#0f172a">FM</text>
+          <line x1="388" y1="191" x2="388" y2="176" stroke="#334155" stroke-width="2.5" />
+          <line x1="388" y1="259" x2="388" y2="274" stroke="#334155" stroke-width="2.5" />
+        </g>
+        <!-- Info Badge: FM/FC -->
+        <g class="info-badge" onclick="openComponentModal('fan')">
+          <circle cx="426" cy="200" r="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5" />
+          <text x="426" y="204" text-anchor="middle" font-size="11" font-weight="800" fill="#2563eb">i</text>
+        </g>
+
+        <!-- 4. LEGEND BOX (BOTTOM-LEFT) -->
+        <g id="comp-legend">
+          <rect x="24" y="365" width="248" height="222" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" filter="url(#compShadow)" />
+          <text x="42" y="392" font-size="12.5" font-weight="800" fill="#0f172a" letter-spacing="0.04em">ABBREVIATIONS</text>
+          <line x1="42" y1="402" x2="254" y2="402" stroke="#e2e8f0" stroke-width="1.5" />
+          <g font-size="12.5" fill="#334155">
+            <text x="42" y="425"><tspan font-weight="700" fill="#0f172a">SC</tspan>  –  Starting Capacitor</text>
+            <text x="42" y="449"><tspan font-weight="700" fill="#0f172a">RC</tspan>  –  Running Capacitor</text>
+            <text x="42" y="473"><tspan font-weight="700" fill="#0f172a">FC</tspan>  –  Fan Capacitor</text>
+            <text x="42" y="497"><tspan font-weight="700" fill="#0f172a">FM</tspan>  –  Fan Motor</text>
+            <text x="42" y="521"><tspan font-weight="700" fill="#0f172a">S</tspan>    –  Starting Winding</text>
+            <text x="42" y="545"><tspan font-weight="700" fill="#0f172a">R</tspan>    –  Running Winding</text>
+            <text x="42" y="569"><tspan font-weight="700" fill="#0f172a">C</tspan>    –  Common Winding</text>
+          </g>
+        </g>
+
+        <!-- 5. STARTING CAPACITOR (SC) -->
+        <g id="comp-sc">
+          <text x="436" y="395" text-anchor="end" font-size="15" font-weight="800" fill="#0f172a">SC</text>
+          <line x1="470" y1="335" x2="470" y2="382" stroke="#334155" stroke-width="2.5" />
+          <line id="sc-plate-1" x1="452" y1="382" x2="488" y2="382" stroke="#0f172a" stroke-width="4" stroke-linecap="round" />
+          <line id="sc-plate-2" x1="452" y1="398" x2="488" y2="398" stroke="#0f172a" stroke-width="4" stroke-linecap="round" />
+          <line x1="470" y1="398" x2="470" y2="445" stroke="#334155" stroke-width="2.5" />
+          <!-- Fault indicator for Open SC -->
+          <text id="sc-fault-tag" x="470" y="370" text-anchor="middle" font-size="10" font-weight="800" fill="#dc2626" class="hidden">OPEN</text>
+        </g>
+        <!-- Info Badge: SC -->
+        <g class="info-badge" onclick="openComponentModal('sc')">
+          <circle cx="422" cy="414" r="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5" />
+          <text x="422" y="418" text-anchor="middle" font-size="11" font-weight="800" fill="#2563eb">i</text>
+        </g>
+
+        <!-- 6. POTENTIAL RELAY (CENTER) -->
+        <g id="comp-relay">
+          <text x="615" y="255" text-anchor="middle" font-size="16" font-weight="800" fill="#0f172a">Potential Relay</text>
+          <rect x="530" y="270" width="170" height="210" rx="12" fill="#ffffff" stroke="#334155" stroke-width="2.2" filter="url(#compShadow)" />
+
+          <!-- Internal NC Contact (1 to 2) -->
+          <text x="615" y="294" text-anchor="middle" font-size="10.5" font-weight="700" fill="#64748b">NC CONTACT (1–2)</text>
+          <line x1="560" y1="315" x2="585" y2="315" stroke="#64748b" stroke-width="2" />
+          <line x1="645" y1="315" x2="670" y2="315" stroke="#64748b" stroke-width="2" />
+          <circle cx="585" cy="315" r="3.5" fill="#0f172a" />
+          <circle cx="645" cy="315" r="3.5" fill="#0f172a" />
+          <g id="relay-nc-arm" class="mechanical-arm" style="transform-origin: 585px 315px;">
+            <line x1="585" y1="315" x2="647" y2="315" stroke="#0f172a" stroke-width="3.2" stroke-linecap="round" />
+          </g>
+          <text id="relay-stuck-tag" x="615" y="338" text-anchor="middle" font-size="9.5" font-weight="800" fill="#dc2626" class="hidden">WELDED</text>
+
+          <line x1="615" y1="322" x2="615" y2="368" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="4 3" />
+
+          <!-- Internal Relay Coil (2-5) -->
+          <g id="relay-coil-group">
+            <rect id="relay-coil-box" x="640" y="368" width="44" height="52" rx="6" fill="#f1f5f9" stroke="#475569" stroke-width="2" />
+            <path d="M 648 378 L 676 386 L 648 394 L 676 402 L 648 410" fill="none" stroke="#475569" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            <line x1="662" y1="315" x2="662" y2="368" stroke="#64748b" stroke-width="1.8" stroke-dasharray="3 2" />
+            <line x1="662" y1="420" x2="662" y2="452" stroke="#64748b" stroke-width="1.8" stroke-dasharray="3 2" />
+            <text x="600" y="396" text-anchor="middle" font-size="10.5" font-weight="700" fill="#64748b">COIL</text>
+            <text x="600" y="409" text-anchor="middle" font-size="10" font-weight="600" fill="#94a3b8">(2–5)</text>
+          </g>
+
+          <!-- Terminal Labels -->
+          <text x="556" y="340" text-anchor="middle" font-size="14" font-weight="800" fill="#0f172a">1</text>
+          <text x="674" y="340" text-anchor="middle" font-size="14" font-weight="800" fill="#0f172a">2</text>
+          <text x="568" y="446" text-anchor="middle" font-size="14" font-weight="800" fill="#0f172a">4</text>
+          <text x="662" y="446" text-anchor="middle" font-size="14" font-weight="800" fill="#0f172a">5</text>
+
+          <rect x="548" y="454" width="40" height="10" rx="2" fill="#0f172a" />
+          <rect x="647" y="454" width="30" height="10" rx="2" fill="#0f172a" />
+        </g>
+        <!-- Info Badge: Potential Relay -->
+        <g class="info-badge" onclick="openComponentModal('relay')">
+          <circle cx="696" cy="264" r="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5" />
+          <text x="696" y="268" text-anchor="middle" font-size="11" font-weight="800" fill="#2563eb">i</text>
+        </g>
+
+        <!-- 7. RUNNING CAPACITOR (RC) -->
+        <g id="comp-rc">
+          <text x="795" y="395" text-anchor="start" font-size="15" font-weight="800" fill="#0f172a">RC</text>
+          <line x1="760" y1="335" x2="760" y2="382" stroke="#334155" stroke-width="2.5" />
+          <line id="rc-plate-1" x1="742" y1="382" x2="778" y2="382" stroke="#0f172a" stroke-width="4" stroke-linecap="round" />
+          <line id="rc-plate-2" x1="742" y1="398" x2="778" y2="398" stroke="#0f172a" stroke-width="4" stroke-linecap="round" />
+          <line x1="760" y1="398" x2="760" y2="445" stroke="#334155" stroke-width="2.5" />
+          <text id="rc-fault-tag" x="760" y="370" text-anchor="middle" font-size="10" font-weight="800" fill="#dc2626" class="hidden">OPEN</text>
+        </g>
+        <!-- Info Badge: RC -->
+        <g class="info-badge" onclick="openComponentModal('rc')">
+          <circle cx="808" cy="414" r="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5" />
+          <text x="808" y="418" text-anchor="middle" font-size="11" font-weight="800" fill="#2563eb">i</text>
+        </g>
+
+        <!-- 8. COMPRESSOR (RIGHT) -->
+        <g id="comp-compressor">
+          <text x="955" y="218" text-anchor="middle" font-size="16" font-weight="800" fill="#0f172a">Compressor</text>
+          <circle cx="955" cy="325" r="88" fill="#ffffff" stroke="#334155" stroke-width="2.5" filter="url(#compShadow)" />
+
+          <!-- Animated Rotor -->
+          <g id="compressor-rotor" style="transform-origin: 955px 318px;">
+            <circle cx="955" cy="318" r="24" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.8" stroke-dasharray="6 4" />
+            <line x1="955" y1="298" x2="955" y2="338" stroke="#64748b" stroke-width="2.2" />
+            <line x1="935" y1="318" x2="975" y2="318" stroke="#64748b" stroke-width="2.2" />
+            <circle cx="955" cy="318" r="6" fill="#475569" />
+          </g>
+
+          <!-- Windings -->
+          <path id="winding-start" d="M 885 305 Q 898 318 892 330 Q 912 336 908 352 Q 928 356 926 372 Q 944 375 955 395" fill="none" stroke="#334155" stroke-width="2.4" stroke-linecap="round" />
+          <path id="winding-run" d="M 1025 305 Q 1012 318 1018 330 Q 998 336 1002 352 Q 982 356 984 372 Q 966 375 955 395" fill="none" stroke="#334155" stroke-width="2.4" stroke-linecap="round" />
+
+          <text x="855" y="294" text-anchor="middle" font-size="16" font-weight="800" fill="#0f172a">S</text>
+          <text x="1055" y="294" text-anchor="middle" font-size="16" font-weight="800" fill="#0f172a">R</text>
+          <text x="975" y="428" text-anchor="start" font-size="16" font-weight="800" fill="#0f172a">C</text>
+        </g>
+        <!-- Info Badge: Compressor -->
+        <g class="info-badge" onclick="openComponentModal('compressor')">
+          <circle cx="1028" cy="242" r="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5" />
+          <text x="1028" y="246" text-anchor="middle" font-size="11" font-weight="800" fill="#2563eb">i</text>
+        </g>
+
+        <!-- 9. OLP (OVERLOAD PROTECTOR) -->
+        <g id="comp-olp" class="sim-clickable" onclick="toggleOlpFromSVG()">
+          <circle class="interactive-outline" cx="955" cy="505" r="28" fill="#ffffff" stroke="#334155" stroke-width="2.2" filter="url(#compShadow)" />
+          <line x1="955" y1="477" x2="955" y2="492" stroke="#334155" stroke-width="2.2" />
+          <line x1="955" y1="518" x2="955" y2="533" stroke="#334155" stroke-width="2.2" />
+          <g id="olp-blade" class="mechanical-arm" style="transform-origin: 955px 492px;">
+            <line x1="955" y1="492" x2="955" y2="518" stroke="#0f172a" stroke-width="3" stroke-linecap="round" />
+          </g>
+          <text x="996" y="503" text-anchor="start" font-size="15" font-weight="800" fill="#0f172a">OLP</text>
+          <text id="olp-svg-status" x="996" y="520" text-anchor="start" font-size="11" font-weight="700" fill="#16a34a">NORMAL</text>
+        </g>
+        <!-- Info Badge: OLP -->
+        <g class="info-badge" onclick="openComponentModal('olp')">
+          <circle cx="1046" cy="498" r="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5" />
+          <text x="1046" y="502" text-anchor="middle" font-size="11" font-weight="800" fill="#2563eb">i</text>
+        </g>
+
+        <!-- WIRE & TERMINAL LAYERS -->
+        <g id="wires-layer"></g>
+        <g id="preview-layer">
+          <path id="wire-preview-path" class="wire-preview hidden" d="" />
+        </g>
+        <g id="hint-pulse-layer"></g>
+        <g id="terminals-layer"></g>
+      </svg>
+    </div>
+
+    <!-- TROUBLESHOOTING DIAGNOSTIC CARD (Visible ONLY in Tab 2) -->
+    <div id="fault-info-card" class="hidden bg-white rounded-2xl border border-amber-200 shadow-sm p-4 grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div class="bg-red-50/70 border border-red-100 rounded-xl p-3">
+        <div class="text-xs font-extrabold text-red-800 uppercase mb-1" data-i18n="labelSymptom">Observed Symptom</div>
+        <p id="fault-symptom" class="text-xs sm:text-sm text-slate-700 leading-relaxed"></p>
+      </div>
+      <div class="bg-amber-50/70 border border-amber-100 rounded-xl p-3">
+        <div class="text-xs font-extrabold text-amber-900 uppercase mb-1" data-i18n="labelCause">Electrical Cause</div>
+        <p id="fault-cause" class="text-xs sm:text-sm text-slate-700 leading-relaxed"></p>
+      </div>
+      <div class="bg-emerald-50/70 border border-emerald-100 rounded-xl p-3">
+        <div class="text-xs font-extrabold text-emerald-800 uppercase mb-1" data-i18n="labelRemedy">Field Remedy</div>
+        <p id="fault-remedy" class="text-xs sm:text-sm text-slate-700 leading-relaxed"></p>
+      </div>
+    </div>
+  </main>
+
+  <!-- BOTTOM LIVE ELECTRICAL METERS & CONTROLS PANEL -->
+  <section class="bg-white border-t border-slate-200 shadow-sm">
+    <div class="max-w-7xl mx-auto px-3 sm:px-5 py-3 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 items-stretch">
+      <!-- 1. Supply Voltage -->
+      <div class="bg-slate-900 text-white rounded-xl px-3 py-2 flex flex-col justify-between">
+        <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider" data-i18n="meterSupplyV">Supply Voltage</span>
+        <div class="text-lg font-extrabold text-emerald-400 font-mono" id="meter-supply-v">0 V</div>
+      </div>
+
+      <!-- 2. Relay Coil 2-5 Back-EMF -->
+      <div class="bg-slate-900 text-white rounded-xl px-3 py-2 flex flex-col justify-between">
+        <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider" data-i18n="meterBackEmf">Coil (2–5) Back-EMF</span>
+        <div class="flex items-baseline justify-between">
+          <span class="text-lg font-extrabold text-amber-400 font-mono" id="meter-backemf-v">0 V</span>
+          <span class="text-[10px] text-slate-400">Pickup: 260V</span>
+        </div>
+      </div>
+
+      <!-- 3. Clamp Meter Current (LRA / RLA) -->
+      <div class="bg-slate-900 text-white rounded-xl px-3 py-2 flex flex-col justify-between">
+        <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider" data-i18n="meterClampA">Clamp Current (C)</span>
+        <div class="flex items-baseline justify-between gap-1">
+          <span class="text-lg font-extrabold text-sky-400 font-mono" id="meter-amps">0.0 A</span>
+          <span id="meter-amps-tag" class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">IDLE</span>
+        </div>
+      </div>
+
+      <!-- 4. Compressor RPM & Relay 1-2 -->
+      <div class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 flex flex-col justify-between">
+        <div class="flex items-center justify-between text-[11px] font-bold">
+          <span class="text-slate-500 uppercase" data-i18n="meterRpm">RPM</span>
+          <span id="sim-rpm-text" class="text-slate-900">0%</span>
+        </div>
+        <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden my-1">
+          <div id="sim-rpm-bar" class="h-full bg-blue-600 transition-all duration-100" style="width: 0%"></div>
+        </div>
+        <div class="flex items-center justify-between text-[10px] font-bold">
+          <span class="text-slate-500">Relay 1–2:</span>
+          <span id="sim-relay-badge" class="text-emerald-700">CLOSED (NC)</span>
+        </div>
+      </div>
+
+      <!-- 5. System State -->
+      <div class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 flex flex-col justify-between">
+        <span class="text-[10px] font-bold text-slate-500 uppercase" data-i18n="meterState">System State</span>
+        <span id="sim-state-badge" class="inline-block text-center px-2 py-1 rounded-md text-xs font-extrabold bg-slate-200 text-slate-700">OFF</span>
+      </div>
+
+      <!-- 6. Quick Toggles (Thermostat & OLP) -->
+      <div class="flex flex-col gap-1.5 justify-center">
+        <button id="btn-thermostat" type="button"
+          class="w-full flex items-center justify-between px-2.5 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-[11px] font-bold">
+          <span class="text-slate-600" data-i18n="labelThermostat">Thermostat</span>
+          <span id="btn-thermostat-state" class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">CLOSED</span>
+        </button>
+        <button id="btn-olp" type="button"
+          class="w-full flex items-center justify-between px-2.5 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-[11px] font-bold">
+          <span class="text-slate-600" data-i18n="labelOlp">OLP</span>
+          <span id="btn-olp-state" class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">NORMAL</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- FOOTER ATTRIBUTION -->
+  <footer class="bg-slate-900 text-slate-300 text-center py-2.5 px-4 text-xs sm:text-sm font-medium">
+    Prepared by ABHINAND A P, JI, RACT, Industrial training department, keralam | apabhinand82@gmail.com
+  </footer>
+
+  <!-- ==================== MODAL 1: TAP-TO-LEARN COMPONENT POPUP ==================== -->
+  <div id="component-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-5 relative">
+      <div class="flex items-start justify-between gap-3 mb-3">
+        <h2 id="comp-modal-title" class="text-lg font-extrabold text-slate-900">Component</h2>
+        <button onclick="closeComponentModal()" type="button" class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold">✕</button>
+      </div>
+      <div class="space-y-3 text-sm text-slate-700 leading-relaxed">
+        <p id="comp-modal-desc"></p>
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+          <div class="text-xs font-extrabold text-slate-500 uppercase mb-1" data-i18n="modalTerminals">Terminals & Wiring Role</div>
+          <p id="comp-modal-terminals" class="text-xs sm:text-sm text-slate-800 font-medium"></p>
+        </div>
+      </div>
+      <div class="mt-4 flex justify-end">
+        <button onclick="closeComponentModal()" type="button" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-sm font-bold hover:bg-slate-800" data-i18n="btnClose">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 2: EXAM SCORECARD ==================== -->
+  <div id="exam-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-6 text-center">
+      <div class="w-14 h-14 mx-auto rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-2xl font-extrabold mb-3">✓</div>
+      <h2 class="text-xl font-extrabold text-slate-900 mb-1" data-i18n="examCompleteTitle">Exam Completed!</h2>
+      <p class="text-xs sm:text-sm text-slate-500 mb-4" data-i18n="examCompleteSub">CSR Circuit verified and powered ON successfully.</p>
+
+      <div class="grid grid-cols-3 gap-2 mb-4">
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+          <div class="text-[11px] font-bold text-slate-500 uppercase" data-i18n="examTime">Time</div>
+          <div id="score-time" class="text-base font-extrabold text-slate-900 mt-0.5">00:00</div>
+        </div>
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+          <div class="text-[11px] font-bold text-slate-500 uppercase" data-i18n="mistakesLabel">Mistakes</div>
+          <div id="score-mistakes" class="text-base font-extrabold text-slate-900 mt-0.5">0</div>
+        </div>
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+          <div class="text-[11px] font-bold text-slate-500 uppercase" data-i18n="examColorAcc">Color Code</div>
+          <div id="score-color" class="text-base font-extrabold text-emerald-700 mt-0.5">100%</div>
+        </div>
+      </div>
+
+      <div id="score-grade" class="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-bold mb-5">
+        PASS — Ready for Practicals
+      </div>
+
+      <button onclick="closeExamModal()" type="button" class="w-full py-2.5 rounded-xl bg-slate-900 text-white font-bold hover:bg-slate-800" data-i18n="btnClose">Close</button>
+    </div>
+  </div>
+
+  <!-- ==================== APPLICATION SCRIPT ==================== -->
+  <script>
+    // =========================================================================
+    // 1. TRANSLATION DICTIONARY (ENGLISH & MALAYALAM)
+    // =========================================================================
+    const I18N = {
+      en: {
+        appTitle: 'Water Cooler CSR Wiring Simulator',
+        appSubtitle: 'ITI RACT Interactive Workbench • Tap (i) on components to learn',
+        portraitPrompt: 'Rotate to Landscape mode for easier touch wiring.',
+        tabWiring: 'Wiring & Simulation',
+        tabTroubleshoot: 'Troubleshooting & Faults',
+        btnLandscape: 'Landscape',
+        wireColorLabel: 'Wire Color:',
+        colorRed: 'Red (P)',
+        colorBlue: 'Blue (N)',
+        colorAmber: 'Yellow (Cap/S)',
+        colorSlate: 'Default',
+        mistakesLabel: 'Mistakes',
+        btnExam: 'Exam Mode',
+        btnExamExit: 'Exit Exam',
+        btnClearWrong: 'Clear Wrong',
+        btnAutoWire: 'Auto-Wire',
+        btnUndo: 'Undo',
+        btnReset: 'Reset',
+        selectFaultLabel: 'Select Fault:',
+        faultNormal: 'Normal',
+        faultOpenSC: 'Open Start Cap (SC)',
+        faultStuckRelay: 'Stuck-Closed Relay (1-2)',
+        faultOpenRC: 'Open Run Cap (RC)',
+        faultOpenThermostat: 'Thermostat Stuck Open',
+        faultOlpTripped: 'OLP Tripped',
+        btnResetOlp: 'Reset Tripped OLP',
+        hintTag: 'HINT',
+        hintLegend: 'Green = Correct • Red = Wrong (Tap red wire to delete)',
+        btnApplyStdColors: 'Apply Standard Colors',
+        labelSymptom: 'Observed Symptom',
+        labelCause: 'Electrical Cause',
+        labelRemedy: 'Field Remedy',
+        meterSupplyV: 'Supply Voltage',
+        meterBackEmf: 'Coil (2–5) Back-EMF',
+        meterClampA: 'Clamp Current (C)',
+        meterRpm: 'RPM',
+        meterState: 'System State',
+        labelThermostat: 'Thermostat',
+        labelOlp: 'OLP',
+        modalTerminals: 'Terminals & Wiring Role',
+        btnClose: 'Close',
+        examCompleteTitle: 'Exam Completed!',
+        examCompleteSub: 'CSR Circuit verified and powered ON successfully.',
+        examTime: 'Time',
+        examColorAcc: 'Color Code',
+        msgWiringError: 'Wiring Error — Check your connections',
+        msgTurnPowerOff: 'Turn Power OFF before modifying wiring',
+        msgAlreadyConnected: 'These two terminals are already connected',
+        msgPowerOn: 'Power ON — Simulation Running',
+        msgPowerOff: 'Power OFF',
+        msgAutoWired: 'Auto-wired all 13 connections with standard colors',
+        msgStdColorsApplied: 'Standard workshop wire colors applied!',
+        msgColorPerfect: 'CONNECTION OK! Excellent work — all 13 wires match standard workshop color codes.',
+        msgColorTip: 'CONNECTION OK! Circuit logic is approved. Tip: Use Red for Phase, Blue for Neutral, Yellow for Capacitors/Start.',
+        msgHintComplete: 'All 13 connections are correct! Switch Power ON to run the simulation.',
+        msgHintRemoveRed: 'Remove the red (wrong) wire(s) by tapping them or clicking "Clear Wrong".',
+        msgLandscapeFallback: 'Please rotate your device horizontally for Landscape view.'
+      },
+      ml: {
+        appTitle: 'വാട്ടർ കൂളർ CSR വയറിംഗ് സിമുലേറ്റർ',
+        appSubtitle: 'ITI RACT ഇന്ററാക്ടീവ് വർക്ക്ബെഞ്ച് • പഠിക്കാൻ (i) ടാപ്പ് ചെയ്യുക',
+        portraitPrompt: 'എളുപ്പത്തിൽ വയറിംഗ് ചെയ്യാൻ ഫോൺ ലാൻഡ്സ്കേപ്പ് (Landscape) മോഡിലേക്ക് തിരിക്കുക.',
+        tabWiring: 'വയറിംഗ് & സിമുലേഷൻ',
+        tabTroubleshoot: 'ട്രബിൾഷൂട്ടിംഗ് & ഫോൾട്ടുകൾ',
+        btnLandscape: 'ലാൻഡ്സ്കേപ്പ്',
+        wireColorLabel: 'വയർ നിറം:',
+        colorRed: 'ചുവപ്പ് (P)',
+        colorBlue: 'നീല (N)',
+        colorAmber: 'മഞ്ഞ (Cap/S)',
+        colorSlate: 'സാധാരണ',
+        mistakesLabel: 'തെറ്റുകൾ',
+        btnExam: 'പരീക്ഷാ മോഡ്',
+        btnExamExit: 'പരീക്ഷ നിർത്തുക',
+        btnClearWrong: 'തെറ്റായവ നീക്കുക',
+        btnAutoWire: 'ഓട്ടോ-വയർ',
+        btnUndo: 'തിരിച്ചെടുക്കുക',
+        btnReset: 'റീസെറ്റ്',
+        selectFaultLabel: 'ഫോൾട്ട് തിരഞ്ഞെടുക്കുക:',
+        faultNormal: 'സാധാരണ നില',
+        faultOpenSC: 'സ്റ്റാർട്ട് കപ്പാസിറ്റർ (SC) ഓപ്പൺ',
+        faultStuckRelay: 'റിലേ (1-2) സ്റ്റക്ക്-ക്ലോസ്ഡ്',
+        faultOpenRC: 'റൺ കപ്പാസിറ്റർ (RC) ഓപ്പൺ',
+        faultOpenThermostat: 'തെർമോസ്റ്റാറ്റ് ഓപ്പൺ',
+        faultOlpTripped: 'OLP ട്രിപ്പ് ആയി',
+        btnResetOlp: 'OLP റീസെറ്റ് ചെയ്യുക',
+        hintTag: 'സൂചന',
+        hintLegend: 'പച്ച = ശരി • ചുവപ്പ് = തെറ്റ് (നീക്കാൻ വയറിൽ ടാപ്പ് ചെയ്യുക)',
+        btnApplyStdColors: 'സ്റ്റാൻഡേർഡ് നിറങ്ങൾ നൽകുക',
+        labelSymptom: 'കാണുന്ന ലക്ഷണം',
+        labelCause: 'ഇലക്ട്രിക്കൽ കാരണം',
+        labelRemedy: 'പരിഹാരം',
+        meterSupplyV: 'സപ്ലൈ വോൾട്ടേജ്',
+        meterBackEmf: 'കോയിൽ (2–5) ബാക്ക്-EMF',
+        meterClampA: 'ക്ലാമ്പ് കറന്റ് (C)',
+        meterRpm: 'വേഗത (RPM)',
+        meterState: 'സിസ്റ്റം അവസ്ഥ',
+        labelThermostat: 'തെർമോസ്റ്റാറ്റ്',
+        labelOlp: 'OLP',
+        modalTerminals: 'ടെർമിനലുകളും വയറിംഗ് ധർമ്മവും',
+        btnClose: 'അടയ്ക്കുക',
+        examCompleteTitle: 'പരീക്ഷ പൂർത്തിയായി!',
+        examCompleteSub: 'CSR സർക്യൂട്ട് വിജയകരമായി പൂർത്തിയാക്കി പവർ ഓൺ ചെയ്തു.',
+        examTime: 'സമയം',
+        examColorAcc: 'കളർ കോഡ്',
+        msgWiringError: 'വയറിംഗ് തെറ്റാണ് — കണക്ഷനുകൾ പരിശോധിക്കുക',
+        msgTurnPowerOff: 'വയറിംഗ് മാറ്റുന്നതിന് മുമ്പ് പവർ ഓഫ് ചെയ്യുക',
+        msgAlreadyConnected: 'ഈ രണ്ട് ടെർമിനലുകളും ഇതിനകം ബന്ധിപ്പിച്ചിട്ടുണ്ട്',
+        msgPowerOn: 'പവർ ഓൺ — സിമുലേഷൻ പ്രവർത്തിക്കുന്നു',
+        msgPowerOff: 'പവർ ഓഫ്',
+        msgAutoWired: '13 കണക്ഷനുകളും സ്റ്റാൻഡേർഡ് നിറങ്ങളിൽ ഓട്ടോ-വയർ ചെയ്തു',
+        msgStdColorsApplied: 'സ്റ്റാൻഡേർഡ് വർക്ക്ഷോപ്പ് നിറങ്ങൾ നൽകി!',
+        msgColorPerfect: 'കണക്ഷൻ ശരിയാണ്! എല്ലാ 13 വയറുകളും സ്റ്റാൻഡേർഡ് കളർ കോഡ് പാലിക്കുന്നു.',
+        msgColorTip: 'കണക്ഷൻ ലോജിക് ശരിയാണ്! സൂചന: ഫേസിന് ചുവപ്പ്, ന്യൂട്രലിന് നീല, കപ്പാസിറ്റർ/സ്റ്റാർട്ടിന് മഞ്ഞ ഉപയോഗിക്കുക.',
+        msgHintComplete: 'എല്ലാ 13 കണക്ഷനുകളും ശരിയാണ്! സിമുലേഷൻ കാണാൻ പവർ ഓൺ ചെയ്യുക.',
+        msgHintRemoveRed: 'ചുവപ്പ് (തെറ്റായ) വയറുകൾ ടാപ്പ് ചെയ്ത് നീക്കുക.',
+        msgLandscapeFallback: 'ലാൻഡ്സ്കേപ്പ് കാണാൻ നിങ്ങളുടെ ഫോൺ തിരിക്കുക.'
+      }
+    };
+
+    // Component Info Popups (EN & ML)
+    const COMPONENT_INFO = {
+      thermostat: {
+        en: { title: 'Thermostat', desc: 'A temperature-sensing switch that controls cooling. It closes when water is warm and opens when the set cold temperature is reached.', terminals: 'Wired in series with Phase (P). Output feeds both the Fan Motor (FM) and Potential Relay Terminal 4.' },
+        ml: { title: 'തെർമോസ്റ്റാറ്റ് (Thermostat)', desc: 'വെള്ളത്തിന്റെ തണുപ്പ് നിയന്ത്രിക്കുന്ന സ്വിച്ചാണിത്. വെള്ളം ചൂടാകുമ്പോൾ ക്ലോസ് ആകുകയും ആവശ്യമായ തണുപ്പ് എത്തുമ്പോൾ ഓപ്പൺ ആകുകയും ചെയ്യുന്നു.', terminals: 'ഫേസ് (P) ലൈനിൽ സീരീസ് ആയി ബന്ധിപ്പിക്കുന്നു. ഇതിന്റെ ഔട്ട്പുട്ട് ഫാൻ മോട്ടോറിലേക്കും (FM) റിലേ ടെർമിനൽ 4-ലേക്കും പോകുന്നു.' }
+      },
+      fan: {
+        en: { title: 'Fan Motor (FM) & Fan Capacitor (FC)', desc: 'Cools the condenser coil by blowing air over it. Uses a permanent split capacitor (FC) for smooth, quiet rotation.', terminals: 'Connected directly between Thermostat output and Neutral (N), so it keeps running even if the Compressor OLP trips.' },
+        ml: { title: 'ഫാൻ മോട്ടോർ (FM) & ഫാൻ കപ്പാസിറ്റർ (FC)', desc: 'കണ്ടൻസർ കോയിൽ തണുപ്പിക്കാൻ വായു വീശുന്നു. സുഗമമായ പ്രവർത്തനത്തിനായി ഫാൻ കപ്പാസിറ്റർ (FC) ഉപയോഗിക്കുന്നു.', terminals: 'തെർമോസ്റ്റാറ്റ് ഔട്ട്പുട്ടിനും ന്യൂട്രലിനും (N) ഇടയിൽ നേരിട്ട് ബന്ധിപ്പിച്ചിരിക്കുന്നു. കംപ്രസ്സർ OLP ട്രിപ്പ് ആയാലും ഫാൻ പ്രവർത്തിക്കും.' }
+      },
+      sc: {
+        en: { title: 'Starting Capacitor (SC)', desc: 'A high-microfarad electrolytic capacitor that provides high starting torque to overcome compressor head pressure.', terminals: 'Connected between Relay Terminal 4 and Terminal 1. Automatically disconnected by the Potential Relay at ~75% RPM.' },
+        ml: { title: 'സ്റ്റാർട്ടിംഗ് കപ്പാസിറ്റർ (SC)', desc: 'കംപ്രസ്സർ സ്റ്റാർട്ട് ചെയ്യാൻ ഉയർന്ന സ്റ്റാർട്ടിംഗ് ടോർക്ക് നൽകുന്ന കപ്പാസിറ്ററാണിത്.', terminals: 'റിലേ ടെർമിനൽ 4-നും 1-നും ഇടയിൽ ബന്ധിപ്പിക്കുന്നു. 75% വേഗത എത്തുമ്പോൾ പൊട്ടൻഷ്യൽ റിലേ ഇതിനെ സർക്യൂട്ടിൽ നിന്ന് വേർപെടുത്തുന്നു.' }
+      },
+      rc: {
+        en: { title: 'Running Capacitor (RC)', desc: 'An oil-filled continuous-duty capacitor that stays in the circuit permanently to improve power factor, torque, and efficiency.', terminals: 'Connected between Relay Terminal 4 and Terminal 2 (which feeds Compressor Start winding S).' },
+        ml: { title: 'റണ്ണിംഗ് കപ്പാസിറ്റർ (RC)', desc: 'കംപ്രസ്സർ പ്രവർത്തിക്കുന്ന മുഴുവൻ സമയവും സർക്യൂട്ടിൽ നിലനിൽക്കുന്ന കപ്പാസിറ്ററാണിത്. ഇത് പവർ ഫാക്ടറും കാര്യക്ഷമതയും വർദ്ധിപ്പിക്കുന്നു.', terminals: 'റിലേ ടെർമിനൽ 4-നും 2-നും (കംപ്രസ്സർ S) ഇടയിൽ ബന്ധിപ്പിക്കുന്നു.' }
+      },
+      relay: {
+        en: { title: 'Potential (Voltage) Relay', desc: 'A voltage-operated relay with Normally Closed (NC) contacts between 1–2 and a high-resistance coil across 2–5.', terminals: 'Terminal 4 = Phase junction. Coil (2–5) senses Back-EMF from Start winding; at ~260V (75% RPM) it opens 1–2 to cut out SC.' },
+        ml: { title: 'പൊട്ടൻഷ്യൽ റിലേ (Potential Relay)', desc: 'വോൾട്ടേജ് അടിസ്ഥാനമാക്കി പ്രവർത്തിക്കുന്ന റിലേയാണിത്. 1–2 ടെർമിനലുകൾക്കിടയിൽ NC കോൺടാക്റ്റും 2–5-ൽ കോയിലും ഉണ്ട്.', terminals: 'ടെർമിനൽ 4 ഫേസ് ജംഗ്ഷനാണ്. 75% വേഗതയിൽ (~260V ബാക്ക്-EMF) കോയിൽ എനർജൈസ് ചെയ്ത് 1–2 ഓപ്പൺ ആക്കി SC-യെ വേർപെടുത്തുന്നു.' }
+      },
+      compressor: {
+        en: { title: 'Hermetic Compressor (CSR Motor)', desc: 'Pumps refrigerant through the water cooler. Contains a Run winding (R–C) and a Start winding (S–C).', terminals: 'R gets Phase from Relay 4; S gets phase-shifted power from Relay 2; C returns to Neutral through OLP.' },
+        ml: { title: 'കംപ്രസ്സർ (CSR മോട്ടോർ)', desc: 'വാട്ടർ കൂളറിൽ റെഫ്രിജറന്റ് പമ്പ് ചെയ്യുന്നു. ഇതിൽ റൺ (R–C), സ്റ്റാർട്ട് (S–C) വൈൻഡിംഗുകൾ ഉണ്ട്.', terminals: 'R-ലേക്ക് റിലേ 4-ൽ നിന്ന് ഫേസും, S-ലേക്ക് റിലേ 2-ൽ നിന്ന് പവറും ലഭിക്കുന്നു. C ടെർമിനൽ OLP വഴി ന്യൂട്രലിലേക്ക് പോകുന്നു.' }
+      },
+      olp: {
+        en: { title: 'Overload Protector (OLP)', desc: 'A bimetal thermal/current safety device that opens to protect the compressor windings from overheating or locked-rotor current.', terminals: 'Wired in series between Relay Terminal 5 (Neutral) and Compressor Common (C).' },
+        ml: { title: 'ഓവർലോഡ് പ്രൊട്ടക്ടർ (OLP)', desc: 'അമിതമായ കറന്റിൽ നിന്നും ചൂടിൽ നിന്നും കംപ്രസ്സർ വൈൻഡിംഗുകളെ സംരക്ഷിക്കുന്ന സുരക്ഷാ ഉപകരണമാണിത്.', terminals: 'റിലേ ടെർമിനൽ 5-നും (ന്യൂട്രൽ) കംപ്രസ്സർ കോമൺ (C) ടെർമിനലിനും ഇടയിൽ സീരീസ് ആയി ബന്ധിപ്പിക്കുന്നു.' }
+      }
+    };
+
+    // Troubleshooting Fault Descriptions (EN & ML)
+    const FAULT_DOCS = {
+      normal: {
+        en: { symptom: 'Fan runs immediately. Compressor starts with ~13.5 A (LRA), relay opens 1–2 at 75% RPM (~260V Back-EMF), and current settles to ~3.8 A (RLA).', cause: 'All components and CSR wiring are healthy.', remedy: 'No action needed. Normal water cooler operation.' },
+        ml: { symptom: 'ഫാൻ ഉടൻ പ്രവർത്തിക്കുന്നു. കംപ്രസ്സർ ~13.5 A കറന്റിൽ സ്റ്റാർട്ട് ചെയ്ത് 75% RPM-ൽ റിലേ 1–2 ഓപ്പൺ ആകുകയും ~3.8 A-യിൽ സ്ഥിരമായി ഓടുകയും ചെയ്യുന്നു.', cause: 'എല്ലാ ഘടകങ്ങളും CSR വയറിംഗും ശരിയായ നിലയിലാണ്.', remedy: 'പരിഹാരം ആവശ്യമില്ല. സാധാരണ പ്രവർത്തനം.' }
+      },
+      open_sc: {
+        en: { symptom: 'Fan runs, but Compressor hums loudly at 0% RPM, draws high Locked-Rotor Amps (~13.5 A), and OLP trips automatically after ~4 seconds.', cause: 'Start Capacitor (SC) is open/weak, so starting torque is too low to rotate the compressor.', remedy: 'Discharge and test SC with a capacitance meter; replace SC with matching µF and voltage rating.' },
+        ml: { symptom: 'ഫാൻ ഓടുന്നു, എന്നാൽ കംപ്രസ്സർ 0% RPM-ൽ ഹമ്മിംഗ് ശബ്ദത്തോടെ ~13.5 A കറന്റ് എടുക്കുകയും ~4 സെക്കൻഡിന് ശേഷം OLP ട്രിപ്പ് ആകുകയും ചെയ്യുന്നു.', cause: 'സ്റ്റാർട്ട് കപ്പാസിറ്റർ (SC) ഓപ്പൺ ആയതിനാൽ കംപ്രസ്സർ തിരിയാനുള്ള സ്റ്റാർട്ടിംഗ് ടോർക്ക് ലഭിക്കുന്നില്ല.', remedy: 'SC ഡിസ്ചാർജ് ചെയ്ത് കപ്പാസിറ്റൻസ് മീറ്റർ ഉപയോഗിച്ച് പരിശോധിക്കുക; കേടായ SC മാറ്റുക.' }
+      },
+      stuck_relay: {
+        en: { symptom: 'Compressor reaches 100% RPM, but Relay Contact 1–2 stays welded closed. Current stays dangerously high (~10.5 A), SC overheats (glows red), and OLP trips in ~4 seconds.', cause: 'Potential Relay NC contacts (1–2) are welded shut, keeping SC permanently in the circuit.', remedy: 'Replace the Potential Relay and inspect SC for bulging or heat damage.' },
+        ml: { symptom: 'കംപ്രസ്സർ 100% RPM-ൽ എത്തുന്നു, പക്ഷേ റിലേ 1–2 ഓപ്പൺ ആകുന്നില്ല. കറന്റ് ~10.5 A-യിൽ തുടരുകയും SC അമിതമായി ചൂടായി ~4 സെക്കൻഡിനുള്ളിൽ OLP ട്രിപ്പ് ആകുകയും ചെയ്യുന്നു.', cause: 'പൊട്ടൻഷ്യൽ റിലേയുടെ 1–2 കോൺടാക്റ്റുകൾ വെൽഡ് ആയി ഒട്ടിപ്പിടിച്ചതിനാൽ SC വേർപെടുന്നില്ല.', remedy: 'പൊട്ടൻഷ്യൽ റിലേ മാറ്റുക; SC-ക്ക് കേടുപാടുകൾ സംഭവിച്ചിട്ടുണ്ടോ എന്ന് പരിശോധിക്കുക.' }
+      },
+      open_rc: {
+        en: { symptom: 'Compressor starts on SC and Relay 1–2 opens normally, but running current stays elevated (~6.4 A instead of ~3.8 A) and motor runs hot/sluggish.', cause: 'Run Capacitor (RC) is open, removing continuous phase-shift support from the Start winding.', remedy: 'Test RC capacitance and replace with an exact µF / 440V AC continuous-duty capacitor.' },
+        ml: { symptom: 'കംപ്രസ്സർ SC ഉപയോഗിച്ച് സ്റ്റാർട്ട് ആകുന്നു, എന്നാൽ റണ്ണിംഗ് കറന്റ് സാധാരണ ~3.8 A-ക്ക് പകരം ~6.4 A ആയി ഉയർന്ന് നിൽക്കുകയും മോട്ടോർ ചൂടാകുകയും ചെയ്യുന്നു.', cause: 'റൺ കപ്പാസിറ്റർ (RC) ഓപ്പൺ ആയതിനാൽ സ്റ്റാർട്ട് വൈൻഡിംഗിന് തുടർച്ചയായ സപ്പോർട്ട് ലഭിക്കുന്നില്ല.', remedy: 'RC പരിശോധിച്ച് കൃത്യമായ µF / 440V AC കപ്പാസിറ്റർ മാറ്റി സ്ഥാപിക്കുക.' }
+      },
+      open_thermostat: {
+        en: { symptom: 'Completely dead unit: both Fan Motor (FM) and Compressor remain OFF, and clamp current is 0.0 A despite 230V at Supply P.', cause: 'Thermostat contacts are stuck open (or capillary bulb lost its charge), cutting Phase before FM and Relay 4.', remedy: 'Check continuity across Thermostat terminals; replace Thermostat if open at warm water temperature.' },
+        ml: { symptom: 'ഫാൻ മോട്ടോറും കംപ്രസ്സറും പ്രവർത്തിക്കുന്നില്ല. സപ്ലൈയിൽ 230V ഉണ്ടെങ്കിലും കറന്റ് 0.0 A ആണ്.', cause: 'തെർമോസ്റ്റാറ്റ് ഓപ്പൺ ആയി കിടക്കുന്നതിനാൽ ഫാനിലേക്കും റിലേ 4-ലേക്കും ഫേസ് എത്തുന്നില്ല.', remedy: 'തെർമോസ്റ്റാറ്റ് കണ്ടിന്യൂയിറ്റി പരിശോധിക്കുക; കേടാണെങ്കിൽ മാറ്റുക.' }
+      },
+      olp_tripped: {
+        en: { symptom: 'Fan Motor (FM) keeps running normally, while Compressor is completely OFF (0% RPM, 0.0 A on C).', cause: 'OLP bimetal contact is open, breaking the Neutral return path to Compressor Common (C) while FM remains powered directly.', remedy: 'Allow compressor to cool, check winding resistance (S, R, C), and test OLP continuity.' },
+        ml: { symptom: 'ഫാൻ മോട്ടോർ (FM) സാധാരണ പോലെ ഓടുന്നു, എന്നാൽ കംപ്രസ്സർ പൂർണ്ണമായും ഓഫ് ആണ് (0% RPM, 0.0 A).', cause: 'OLP ഓപ്പൺ ആയതിനാൽ കംപ്രസ്സർ കോമണിലേക്കുള്ള (C) ന്യൂട്രൽ പാത വിച്ഛേദിക്കപ്പെട്ടു.', remedy: 'കംപ്രസ്സർ തണുക്കാൻ അനുവദിക്കുക, വൈൻഡിംഗ് റെസിസ്റ്റൻസും OLP കണ്ടിന്യൂയിറ്റിയും പരിശോധിക്കുക.' }
+      }
+    };
+
+    // =========================================================================
+    // 2. TERMINALS & NEAT ORTHOGONAL ROUTING
+    // =========================================================================
+    const TERMINALS = {
+      P:    { id: 'P',    x: 110, y: 129, label: 'Supply P' },
+      N:    { id: 'N',    x: 110, y: 262, label: 'Supply N' },
+      T1:   { id: 'T1',   x: 175, y: 129, label: 'Thermostat (IN)' },
+      T2:   { id: 'T2',   x: 295, y: 129, label: 'Thermostat (OUT)' },
+      FM1:  { id: 'FM1',  x: 388, y: 176, label: 'FM (Phase)' },
+      FM2:  { id: 'FM2',  x: 388, y: 274, label: 'FM (Neutral)' },
+      SC1:  { id: 'SC1',  x: 470, y: 335, label: 'SC (Top)' },
+      SC2:  { id: 'SC2',  x: 470, y: 445, label: 'SC (Bottom)' },
+      R1:   { id: 'R1',   x: 556, y: 315, label: 'Relay 1' },
+      R2:   { id: 'R2',   x: 674, y: 315, label: 'Relay 2' },
+      R4:   { id: 'R4',   x: 568, y: 464, label: 'Relay 4' },
+      R5:   { id: 'R5',   x: 662, y: 464, label: 'Relay 5' },
+      RC1:  { id: 'RC1',  x: 760, y: 335, label: 'RC (Top)' },
+      RC2:  { id: 'RC2',  x: 760, y: 445, label: 'RC (Bottom)' },
+      CS:   { id: 'CS',   x: 882, y: 305, label: 'Compressor S' },
+      CR:   { id: 'CR',   x: 1028, y: 305, label: 'Compressor R' },
+      CC:   { id: 'CC',   x: 955, y: 413, label: 'Compressor C' },
+      OLP1: { id: 'OLP1', x: 955, y: 472, label: 'OLP (Top)' },
+      OLP2: { id: 'OLP2', x: 955, y: 538, label: 'OLP (Bottom)' }
+    };
+
+    const WIRE_HEX = {
+      red:   '#dc2626',
+      blue:  '#2563eb',
+      amber: '#d97706',
+      slate: '#334155'
+    };
+
+    function edgeKey(a, b) { return a < b ? `${a}|${b}` : `${b}|${a}`; }
+
+    // Neat hand-tuned orthogonal waypoints for standard CSR diagram paths
+    const ORTHO_WAYPOINTS = {
+      'P|T1':     [[110,129], [175,129]],
+      'FM1|T2':   [[295,129], [388,129], [388,176]],
+      'R4|T2':    [[295,129], [428,129], [428,512], [568,512], [568,464]],
+      'FM2|N':    [[110,262], [322,262], [322,296], [388,296], [388,274]],
+      'N|R5':     [[110,262], [322,262], [322,542], [662,542], [662,464]],
+      'R4|SC2':   [[568,464], [568,494], [470,494], [470,445]],
+      'R1|SC1':   [[470,335], [470,295], [512,295], [512,315], [556,315]],
+      'R4|RC2':   [[568,464], [568,522], [760,522], [760,445]],
+      'R2|RC1':   [[760,335], [760,295], [716,295], [716,315], [674,315]],
+      'CR|R4':    [[568,464], [568,588], [1072,588], [1072,305], [1028,305]],
+      'CS|R2':    [[674,315], [674,235], [826,235], [826,305], [882,305]],
+      'OLP2|R5':  [[662,464], [662,562], [955,562], [955,538]],
+      'CC|OLP1':  [[955,413], [955,472]]
+    };
+
+    // Convert an array of [x,y] points into a neat SVG path with rounded 90-degree corners
+    function pointsToRoundedOrthoPath(pts, radius = 10) {
+      if (pts.length < 2) return '';
+      if (pts.length === 2) return `M ${pts[0][0]} ${pts[0][1]} L ${pts[1][0]} ${pts[1][1]}`;
+      let d = `M ${pts[0][0]} ${pts[0][1]}`;
+      for (let i = 1; i < pts.length - 1; i++) {
+        const p0 = pts[i - 1], p1 = pts[i], p2 = pts[i + 1];
+        const v1x = p0[0] - p1[0], v1y = p0[1] - p1[1];
+        const v2x = p2[0] - p1[0], v2y = p2[1] - p1[1];
+        const len1 = Math.hypot(v1x, v1y), len2 = Math.hypot(v2x, v2y);
+        const r = Math.min(radius, len1 / 2, len2 / 2);
+        const startX = p1[0] + (v1x / (len1 || 1)) * r;
+        const startY = p1[1] + (v1y / (len1 || 1)) * r;
+        const endX = p1[0] + (v2x / (len2 || 1)) * r;
+        const endY = p1[1] + (v2y / (len2 || 1)) * r;
+        d += ` L ${startX.toFixed(1)} ${startY.toFixed(1)} Q ${p1[0]} ${p1[1]} ${endX.toFixed(1)} ${endY.toFixed(1)}`;
+      }
+      const last = pts[pts.length - 1];
+      d += ` L ${last[0]} ${last[1]}`;
+      return d;
+    }
+
+    function buildOrthoWirePath(aId, bId) {
+      const key = edgeKey(aId, bId);
+      if (ORTHO_WAYPOINTS[key]) {
+        return pointsToRoundedOrthoPath(ORTHO_WAYPOINTS[key], 10);
+      }
+      // Generic neat orthogonal 3-segment Z-route for any other user wire
+      const p1 = TERMINALS[aId], p2 = TERMINALS[bId];
+      const midX = Math.round((p1.x + p2.x) / 2);
+      return pointsToRoundedOrthoPath([[p1.x, p1.y], [midX, p1.y], [midX, p2.y], [p2.x, p2.y]], 10);
+    }
+
+    // =========================================================================
+    // 3. TOPOLOGICAL VALIDATOR (All 32 valid non-polarized combinations)
+    // =========================================================================
+    function buildValidConfigurations() {
+      const configs = [];
+      const bools = [false, true];
+      for (const swapT of bools) {
+        const tIn = swapT ? 'T2' : 'T1', tOut = swapT ? 'T1' : 'T2';
+        for (const swapFM of bools) {
+          const fmP = swapFM ? 'FM2' : 'FM1', fmN = swapFM ? 'FM1' : 'FM2';
+          for (const swapSC of bools) {
+            const scTo1 = swapSC ? 'SC2' : 'SC1', scTo4 = swapSC ? 'SC1' : 'SC2';
+            for (const swapRC of bools) {
+              const rcTo2 = swapRC ? 'RC2' : 'RC1', rcTo4 = swapRC ? 'RC1' : 'RC2';
+              for (const swapOLP of bools) {
+                const olpToC = swapOLP ? 'OLP2' : 'OLP1', olpTo5 = swapOLP ? 'OLP1' : 'OLP2';
+                const steps = [
+                  { a: 'P',    b: tIn,    role: 'phase',   stdColor: 'red',   hintEn: `Connect Supply P to ${TERMINALS[tIn].label}`, hintMl: `സപ്ലൈ P-നെ ${TERMINALS[tIn].label}-ലേക്ക് ബന്ധിപ്പിക്കുക` },
+                  { a: tOut,   b: fmP,    role: 'fan',     stdColor: 'red',   hintEn: `Connect ${TERMINALS[tOut].label} to ${TERMINALS[fmP].label}`, hintMl: `${TERMINALS[tOut].label}-നെ ${TERMINALS[fmP].label}-ലേക്ക് ബന്ധിപ്പിക്കുക` },
+                  { a: tOut,   b: 'R4',   role: 'phase',   stdColor: 'red',   hintEn: `Connect ${TERMINALS[tOut].label} to Relay 4`, hintMl: `${TERMINALS[tOut].label}-നെ റിലേ 4-ലേക്ക് ബന്ധിപ്പിക്കുക` },
+                  { a: 'N',    b: fmN,    role: 'fanN',    stdColor: 'blue',  hintEn: `Connect Supply N to ${TERMINALS[fmN].label}`, hintMl: `സപ്ലൈ N-നെ ${TERMINALS[fmN].label}-ലേക്ക് ബന്ധിപ്പിക്കുക` },
+                  { a: 'N',    b: 'R5',   role: 'neutral', stdColor: 'blue',  hintEn: `Connect Supply N to Relay 5`, hintMl: `സപ്ലൈ N-നെ റിലേ 5-ലേക്ക് ബന്ധിപ്പിക്കുക` },
+                  { a: 'R4',   b: scTo4,  role: 'start',   stdColor: 'amber', hintEn: `Connect Relay 4 to ${TERMINALS[scTo4].label}`, hintMl: `റിലേ 4-നെ ${TERMINALS[scTo4].label}-ലേക്ക് ബന്ധിപ്പിക്കുക` },
+                  { a: scTo1,  b: 'R1',   role: 'start',   stdColor: 'amber', hintEn: `Connect ${TERMINALS[scTo1].label} to Relay 1`, hintMl: `${TERMINALS[scTo1].label}-നെ റിലേ 1-ലേക്ക് ബന്ധിപ്പിക്കുക` },
+                  { a: 'R4',   b: rcTo4,  role: 'runCap',  stdColor: 'amber', hintEn: `Connect Relay 4 to ${TERMINALS[rcTo4].label}`, hintMl: `റിലേ 4-നെ ${TERMINALS[rcTo4].label}-ലേക്ക് ബന്ധിപ്പിക്കുക` },
+                  { a: rcTo2,  b: 'R2',   role: 'runCap',  stdColor: 'amber', hintEn: `Connect ${TERMINALS[rcTo2].label} to Relay 2`, hintMl: `${TERMINALS[rcTo2].label}-നെ റിലേ 2-ലേക്ക് ബന്ധിപ്പിക്കുക` },
+                  { a: 'R4',   b: 'CR',   role: 'run',     stdColor: 'red',   hintEn: `Connect Relay 4 to Compressor R`, hintMl: `റിലേ 4-നെ കംപ്രസ്സർ R-ലേക്ക് ബന്ധിപ്പിക്കുക` },
+                  { a: 'R2',   b: 'CS',   role: 'startW',  stdColor: 'amber', hintEn: `Connect Relay 2 to Compressor S`, hintMl: `റിലേ 2-നെ കംപ്രസ്സർ S-ലേക്ക് ബന്ധിപ്പിക്കുക` },
+                  { a: 'R5',   b: olpTo5, role: 'common',  stdColor: 'blue',  hintEn: `Connect Relay 5 to ${TERMINALS[olpTo5].label}`, hintMl: `റിലേ 5-നെ ${TERMINALS[olpTo5].label}-ലേക്ക് ബന്ധിപ്പിക്കുക` },
+                  { a: olpToC, b: 'CC',   role: 'common',  stdColor: 'blue',  hintEn: `Connect ${TERMINALS[olpToC].label} to Compressor C`, hintMl: `${TERMINALS[olpToC].label}-നെ കംപ്രസ്സർ C-ലേക്ക് ബന്ധിപ്പിക്കുക` }
+                ];
+                const edgeMap = new Map();
+                steps.forEach(s => edgeMap.set(edgeKey(s.a, s.b), s));
+                configs.push({ steps, edgeMap });
+              }
+            }
+          }
+        }
+      }
+      return configs;
+    }
+
+    const VALID_CONFIGS = buildValidConfigurations();
+
+    // =========================================================================
+    // 4. APPLICATION STATE
+    // =========================================================================
+    let lang = 'en';
+    let activeTab = 'wiring'; // 'wiring' | 'troubleshoot'
+    let activeFault = 'normal'; // 'normal' | 'open_sc' | 'stuck_relay' | 'open_rc' | 'open_thermostat' | 'olp_tripped'
+
+    let wires = []; // { id, a, b, key, color }
+    let savedUserWires = [];
+    let wireIdCounter = 1;
+    let selectedWireColor = 'slate';
+    let hintMode = false;
+    let slowMo = false;
+
+    let selectedTerminal = null;
+    let draggingFrom = null;
+
+    let exam = {
+      active: false,
+      seconds: 0,
+      mistakes: 0,
+      timerInterval: null
+    };
+
+    let simState = {
+      powerOn: false,
+      thermostatClosed: true,
+      olpClosed: true,
+      rpm: 0,
+      relayContact12Closed: true,
+      backEmf: 0,
+      amps: 0,
+      overloadSeconds: 0,
+      fanAngle: 0,
+      compAngle: 0
+    };
+
+    // DOM Shortcuts
+    const svg = document.getElementById('schematic-svg');
+    const wiresLayer = document.getElementById('wires-layer');
+    const terminalsLayer = document.getElementById('terminals-layer');
+    const hintPulseLayer = document.getElementById('hint-pulse-layer');
+    const previewPath = document.getElementById('wire-preview-path');
+
+    // =========================================================================
+    // 5. VALIDATION ENGINE
+    // =========================================================================
+    function evaluateWiring() {
+      let bestConfig = VALID_CONFIGS[0];
+      let bestScore = -1;
+      for (const cfg of VALID_CONFIGS) {
+        let score = 0;
+        for (const w of wires) if (cfg.edgeMap.has(w.key)) score++;
+        if (score > bestScore) { bestScore = score; bestConfig = cfg; }
+      }
+      const correctSet = new Set();
+      const wrongSet = new Set();
+      let stdColorMatches = 0;
+      for (const w of wires) {
+        const step = bestConfig.edgeMap.get(w.key);
+        if (step) {
+          correctSet.add(w.key);
+          if (w.color === step.stdColor) stdColorMatches++;
+        } else {
+          wrongSet.add(w.key);
+        }
+      }
+      const missingSteps = bestConfig.steps.filter(s => !correctSet.has(edgeKey(s.a, s.b)));
+      const isComplete = correctSet.size === 13 && wrongSet.size === 0;
+      return { bestConfig, correctSet, wrongSet, missingSteps, isComplete, stdColorMatches };
+    }
+
+    // =========================================================================
+    // 6. TOAST & LANGUAGE HELPERS
+    // =========================================================================
+    let toastTimer = null;
+    function showToast(msg, type = 'info') {
+      const toast = document.getElementById('toast');
+      const inner = document.getElementById('toast-inner');
+      document.getElementById('toast-msg').textContent = msg;
+      inner.className = 'px-4 py-2.5 rounded-xl shadow-lg border text-sm font-semibold flex items-center gap-2 ' +
+        (type === 'error' ? 'bg-red-600 text-white border-red-700' :
+         type === 'success' ? 'bg-emerald-600 text-white border-emerald-700' :
+         'bg-slate-900 text-white border-slate-700');
+      toast.classList.remove('opacity-0', '-translate-y-2');
+      toast.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.remove('opacity-100', 'translate-y-0');
+        toast.classList.add('opacity-0', '-translate-y-2');
+      }, 2500);
+    }
+
+    function t(key) { return (I18N[lang] && I18N[lang][key]) || I18N.en[key] || key; }
+
+    function applyTranslations() {
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        const key = el.getAttribute('data-i18n');
+        el.textContent = t(key);
+      });
+      document.getElementById('btn-lang').textContent = lang === 'en' ? 'മലയാളം' : 'English';
+      document.getElementById('exam-btn-label').textContent = exam.active ? t('btnExamExit') : t('btnExam');
+      document.getElementById('hint-btn-label').textContent = hintMode ? (lang === 'en' ? 'Hint: ON' : 'സൂചന: ON') : (lang === 'en' ? 'Hint: OFF' : 'സൂചന: OFF');
+      document.getElementById('power-btn-label').textContent = simState.powerOn ? (lang === 'en' ? 'Power: ON' : 'പവർ: ON') : (lang === 'en' ? 'Power: OFF' : 'പവർ: OFF');
+      document.getElementById('slowmo-label').textContent = slowMo ? (lang === 'en' ? 'Slow-Mo 0.25x' : 'സ്ലോ-മോ 0.25x') : (lang === 'en' ? 'Normal 1x' : 'സാധാരണ 1x');
+      updateFaultCard();
+      renderAll();
+    }
+
+    // =========================================================================
+    // 7. TERMINALS & POINTER INTERACTIONS (MOUSE + TOUCH)
+    // =========================================================================
+    function getSVGPoint(evt) {
+      const pt = svg.createSVGPoint();
+      pt.x = evt.clientX; pt.y = evt.clientY;
+      const ctm = svg.getScreenCTM();
+      return ctm ? pt.matrixTransform(ctm.inverse()) : { x: 0, y: 0 };
+    }
+
+    function renderTerminals() {
+      terminalsLayer.innerHTML = '';
+      Object.values(TERMINALS).forEach(term => {
+        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        g.setAttribute('class', 'terminal-group');
+        g.setAttribute('data-terminal', term.id);
+
+        const hit = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        hit.setAttribute('cx', term.x); hit.setAttribute('cy', term.y); hit.setAttribute('r', '18'); hit.setAttribute('fill', 'transparent');
+
+        const ring = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        ring.setAttribute('class', 'terminal-ring');
+        ring.setAttribute('cx', term.x); ring.setAttribute('cy', term.y); ring.setAttribute('r', '7');
+        ring.setAttribute('fill', '#ffffff'); ring.setAttribute('stroke', '#0f172a'); ring.setAttribute('stroke-width', '2.4');
+
+        const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        dot.setAttribute('cx', term.x); dot.setAttribute('cy', term.y); dot.setAttribute('r', '2.5'); dot.setAttribute('fill', '#0f172a'); dot.setAttribute('pointer-events', 'none');
+
+        g.appendChild(hit); g.appendChild(ring); g.appendChild(dot);
+
+        g.addEventListener('pointerdown', (e) => {
+          e.stopPropagation();
+          if (activeTab === 'troubleshoot') return;
+          if (simState.powerOn) { showToast(t('msgTurnPowerOff'), 'info'); return; }
+          draggingFrom = term.id;
+          previewPath.classList.remove('hidden');
+          const pt = getSVGPoint(e);
+          previewPath.setAttribute('d', `M ${term.x} ${term.y} L ${pt.x} ${pt.y}`);
+        });
+
+        terminalsLayer.appendChild(g);
+      });
+    }
+
+    function updateSelectedTerminalUI() {
+      document.querySelectorAll('.terminal-group').forEach(g => {
+        g.classList.toggle('terminal-selected', g.getAttribute('data-terminal') === selectedTerminal);
+      });
+    }
+
+    svg.addEventListener('pointermove', (e) => {
+      if (!draggingFrom) return;
+      const start = TERMINALS[draggingFrom];
+      const pt = getSVGPoint(e);
+      const midX = Math.round((start.x + pt.x) / 2);
+      previewPath.setAttribute('d', pointsToRoundedOrthoPath([[start.x, start.y], [midX, start.y], [midX, pt.y], [pt.x, pt.y]], 8));
+    });
+
+    function findNearestTerminal(x, y, maxDist = 30) {
+      let nearest = null, bestD = maxDist;
+      for (const term of Object.values(TERMINALS)) {
+        const d = Math.hypot(term.x - x, term.y - y);
+        if (d < bestD) { bestD = d; nearest = term.id; }
+      }
+      return nearest;
+    }
+
+    window.addEventListener('pointerup', (e) => {
+      if (!draggingFrom) return;
+      const pt = getSVGPoint(e);
+      const targetId = findNearestTerminal(pt.x, pt.y, 30);
+      previewPath.classList.add('hidden');
+      previewPath.setAttribute('d', '');
+
+      if (targetId && targetId !== draggingFrom) {
+        addWire(draggingFrom, targetId);
+        selectedTerminal = null;
+      } else if (targetId === draggingFrom) {
+        if (!selectedTerminal) selectedTerminal = draggingFrom;
+        else if (selectedTerminal === draggingFrom) selectedTerminal = null;
+        else { addWire(selectedTerminal, draggingFrom); selectedTerminal = null; }
+      } else {
+        selectedTerminal = null;
+      }
+      draggingFrom = null;
+      updateSelectedTerminalUI();
+    });
+
+    // =========================================================================
+    // 8. WIRE MANAGEMENT & AUTO-WIRE
+    // =========================================================================
+    function addWire(a, b) {
+      if (a === b) return;
+      const key = edgeKey(a, b);
+      if (wires.some(w => w.key === key)) { showToast(t('msgAlreadyConnected'), 'info'); return; }
+      wires.push({ id: wireIdCounter++, a, b, key, color: selectedWireColor });
+
+      // Count mistake in Exam Mode if wire does not belong to any valid config
+      if (exam.active) {
+        const evalRes = evaluateWiring();
+        if (evalRes.wrongSet.has(key)) {
+          exam.mistakes++;
+          document.getElementById('exam-mistakes').textContent = exam.mistakes;
+        }
+      }
+      renderAll();
+    }
+
+    function removeWire(wireId) {
+      if (activeTab === 'troubleshoot') return;
+      if (simState.powerOn) { showToast(t('msgTurnPowerOff'), 'info'); return; }
+      wires = wires.filter(w => w.id !== wireId);
+      renderAll();
+    }
+
+    function autoWireStandard(silent = false) {
+      wires = VALID_CONFIGS[0].steps.map(s => ({
+        id: wireIdCounter++,
+        a: s.a,
+        b: s.b,
+        key: edgeKey(s.a, s.b),
+        color: s.stdColor
+      }));
+      selectedTerminal = null;
+      updateSelectedTerminalUI();
+      renderAll();
+      if (!silent) showToast(t('msgAutoWired'), 'success');
+    }
+
+    // =========================================================================
+    // 9. MAIN RENDER (WIRES, HINTS, COLOR FEEDBACK, LIVE FLOW)
+    // =========================================================================
+    function renderAll() {
+      const evalRes = evaluateWiring();
+
+      // 1. Progress / CONNECTION OK Badge
+      const badge = document.getElementById('status-badge');
+      const dot = document.getElementById('status-dot');
+      const txt = document.getElementById('status-text');
+      if (evalRes.isComplete) {
+        badge.className = 'px-2.5 py-1 rounded-lg text-xs font-extrabold border bg-emerald-100 text-emerald-800 border-emerald-300 flex items-center gap-1.5';
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-600';
+        txt.textContent = 'CONNECTION OK';
+      } else {
+        badge.className = 'px-2.5 py-1 rounded-lg text-xs font-bold border bg-white text-slate-700 border-slate-300 flex items-center gap-1.5';
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-slate-400';
+        txt.textContent = `${wires.length} / 13`;
+      }
+
+      // 2. Post-Completion Color-Code Feedback Banner (Tab 1 only)
+      const colorBanner = document.getElementById('color-feedback-banner');
+      const colorText = document.getElementById('color-feedback-text');
+      const btnApplyStd = document.getElementById('btn-apply-std-colors');
+      if (activeTab === 'wiring' && evalRes.isComplete) {
+        colorBanner.classList.remove('hidden');
+        if (evalRes.stdColorMatches === 13) {
+          colorText.textContent = t('msgColorPerfect');
+          btnApplyStd.classList.add('hidden');
+        } else {
+          colorText.textContent = t('msgColorTip');
+          btnApplyStd.classList.remove('hidden');
+        }
+      } else {
+        colorBanner.classList.add('hidden');
+      }
+
+      // 3. Hint Banner & Pulsing Terminals (Tab 1 & Hint ON only)
+      const hintBanner = document.getElementById('hint-banner');
+      const btnClearWrong = document.getElementById('btn-clear-wrong');
+      hintPulseLayer.innerHTML = '';
+
+      if (activeTab === 'wiring' && hintMode && !exam.active) {
+        hintBanner.classList.remove('hidden');
+        btnClearWrong.classList.toggle('hidden', evalRes.wrongSet.size === 0);
+        if (evalRes.isComplete) {
+          document.getElementById('hint-text').textContent = t('msgHintComplete');
+        } else if (evalRes.missingSteps.length > 0) {
+          const next = evalRes.missingSteps[0];
+          document.getElementById('hint-text').textContent = lang === 'en' ? next.hintEn : next.hintMl;
+          [next.a, next.b].forEach(tId => {
+            const term = TERMINALS[tId];
+            const pulse = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+            pulse.setAttribute('class', 'hint-pulse-ring');
+            pulse.setAttribute('cx', term.x); pulse.setAttribute('cy', term.y); pulse.setAttribute('r', '10');
+            hintPulseLayer.appendChild(pulse);
+          });
+        } else if (evalRes.wrongSet.size > 0) {
+          document.getElementById('hint-text').textContent = t('msgHintRemoveRed');
+        }
+      } else {
+        hintBanner.classList.add('hidden');
+        btnClearWrong.classList.add('hidden');
+      }
+
+      // 4. Render Orthogonal Wires
+      wiresLayer.innerHTML = '';
+      const hasControlPower = simState.powerOn && simState.thermostatClosed;
+      const compPowered = hasControlPower && simState.olpClosed;
+      const scOpenFault = (activeTab === 'troubleshoot' && activeFault === 'open_sc');
+      const rcOpenFault = (activeTab === 'troubleshoot' && activeFault === 'open_rc');
+
+      wires.forEach(w => {
+        const d = buildOrthoWirePath(w.a, w.b);
+        const stepInfo = evalRes.bestConfig.edgeMap.get(w.key);
+        const isCorrect = evalRes.correctSet.has(w.key);
+
+        let strokeColor = WIRE_HEX[w.color] || WIRE_HEX.slate;
+        let showFlow = false;
+        let flowClass = 'wire-current-flow';
+        let wireOpacity = '1';
+
+        if (simState.powerOn && evalRes.isComplete && stepInfo) {
+          const role = stepInfo.role;
+          if (role === 'phase' || role === 'fan') {
+            showFlow = hasControlPower;
+            if (!hasControlPower) wireOpacity = '0.5';
+          } else if (role === 'fanN') {
+            showFlow = hasControlPower;
+            flowClass = 'wire-current-neutral';
+            if (!hasControlPower) wireOpacity = '0.5';
+          } else if (role === 'neutral') {
+            showFlow = compPowered;
+            flowClass = 'wire-current-neutral';
+            if (!hasControlPower) wireOpacity = '0.5';
+          } else if (role === 'run' || role === 'startW') {
+            showFlow = compPowered;
+            if (!compPowered) wireOpacity = '0.5';
+          } else if (role === 'runCap') {
+            showFlow = compPowered && !rcOpenFault;
+            if (!showFlow) wireOpacity = '0.45';
+          } else if (role === 'common') {
+            showFlow = compPowered;
+            flowClass = 'wire-current-neutral';
+            if (!compPowered) wireOpacity = '0.5';
+          } else if (role === 'start') {
+            const scActive = compPowered && simState.relayContact12Closed && !scOpenFault;
+            showFlow = scActive;
+            if (!scActive) wireOpacity = '0.4';
+          }
+        } else if (activeTab === 'wiring' && hintMode && !exam.active) {
+          strokeColor = isCorrect ? '#16a34a' : '#dc2626';
+        }
+
+        const hit = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        hit.setAttribute('class', 'wire-hit');
+        hit.setAttribute('d', d);
+        hit.addEventListener('click', () => removeWire(w.id));
+
+        const vis = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        vis.setAttribute('class', 'wire-visible');
+        vis.setAttribute('d', d);
+        vis.setAttribute('stroke', strokeColor);
+        vis.setAttribute('opacity', wireOpacity);
+
+        wiresLayer.appendChild(hit);
+        wiresLayer.appendChild(vis);
+
+        if (showFlow) {
+          const flow = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+          flow.setAttribute('class', flowClass);
+          flow.setAttribute('d', d);
+          wiresLayer.appendChild(flow);
+        }
+      });
+
+      updateSimulationVisuals();
+    }
+
+    // =========================================================================
+    // 10. SIMULATION PHYSICS & LIVE METERS
+    // =========================================================================
+    function updateSimulationVisuals() {
+      const hasControlPower = simState.powerOn && simState.thermostatClosed;
+      const compPowered = hasControlPower && simState.olpClosed;
+
+      // Mechanical Blades
+      document.getElementById('thermostat-blade').style.transform = simState.thermostatClosed ? 'rotate(0deg)' : 'rotate(-26deg)';
+      const tSvg = document.getElementById('thermostat-svg-status');
+      tSvg.textContent = simState.thermostatClosed ? 'CLOSED' : 'OPEN';
+      tSvg.setAttribute('fill', simState.thermostatClosed ? '#16a34a' : '#dc2626');
+
+      document.getElementById('olp-blade').style.transform = simState.olpClosed ? 'rotate(0deg)' : 'rotate(28deg)';
+      const olpSvg = document.getElementById('olp-svg-status');
+      olpSvg.textContent = simState.olpClosed ? 'NORMAL' : 'TRIPPED';
+      olpSvg.setAttribute('fill', simState.olpClosed ? '#16a34a' : '#dc2626');
+
+      // Potential Relay NC Contact & Coil Glow
+      const relayArm = document.getElementById('relay-nc-arm');
+      const coilBox = document.getElementById('relay-coil-box');
+      if (simState.relayContact12Closed) {
+        relayArm.style.transform = 'rotate(0deg)';
+        coilBox.setAttribute('fill', '#f1f5f9'); coilBox.setAttribute('stroke', '#475569'); coilBox.removeAttribute('filter');
+      } else {
+        relayArm.style.transform = 'rotate(-24deg)';
+        coilBox.setAttribute('fill', '#fef3c7'); coilBox.setAttribute('stroke', '#d97706'); coilBox.setAttribute('filter', 'url(#coilGlow)');
+      }
+
+      // Fault Visual Overlays on SVG
+      const isTs = activeTab === 'troubleshoot';
+      document.getElementById('sc-fault-tag').classList.toggle('hidden', !(isTs && activeFault === 'open_sc'));
+      document.getElementById('rc-fault-tag').classList.toggle('hidden', !(isTs && activeFault === 'open_rc'));
+      document.getElementById('relay-stuck-tag').classList.toggle('hidden', !(isTs && activeFault === 'stuck_relay'));
+
+      const scOverheating = isTs && activeFault === 'stuck_relay' && compPowered && simState.rpm >= 75;
+      document.getElementById('sc-plate-1').classList.toggle('sc-overheat', scOverheating);
+      document.getElementById('sc-plate-2').classList.toggle('sc-overheat', scOverheating);
+
+      // Reset OLP button in Troubleshooting bar
+      document.getElementById('btn-reset-olp-fault').classList.toggle('hidden', !(isTs && !simState.olpClosed && activeFault !== 'olp_tripped'));
+
+      // Winding colors
+      document.getElementById('winding-run').setAttribute('stroke', compPowered ? '#dc2626' : '#334155');
+      document.getElementById('winding-start').setAttribute('stroke', compPowered ? '#ea580c' : '#334155');
+
+      // Live Digital Meters
+      document.getElementById('meter-supply-v').textContent = simState.powerOn ? '230 V' : '0 V';
+      document.getElementById('meter-backemf-v').textContent = `${Math.round(simState.backEmf)} V`;
+      document.getElementById('meter-amps').textContent = `${simState.amps.toFixed(1)} A`;
+
+      const ampsTag = document.getElementById('meter-amps-tag');
+      if (simState.amps >= 9.0) {
+        ampsTag.textContent = 'LRA (START)';
+        ampsTag.className = 'text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-600 text-white';
+      } else if (simState.amps > 0.5) {
+        ampsTag.textContent = 'RLA (RUN)';
+        ampsTag.className = 'text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-600 text-white';
+      } else {
+        ampsTag.textContent = 'IDLE';
+        ampsTag.className = 'text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-slate-300';
+      }
+
+      // RPM & Relay
+      document.getElementById('sim-rpm-text').textContent = `${Math.round(simState.rpm)}%`;
+      document.getElementById('sim-rpm-bar').style.width = `${simState.rpm}%`;
+      const rBadge = document.getElementById('sim-relay-badge');
+      rBadge.textContent = simState.relayContact12Closed ? 'CLOSED (NC)' : 'OPEN';
+      rBadge.className = simState.relayContact12Closed ? 'text-emerald-700' : 'text-amber-700';
+
+      // System State Badge
+      const sBadge = document.getElementById('sim-state-badge');
+      let sText = 'OFF', sClass = 'bg-slate-200 text-slate-700';
+      if (simState.powerOn) {
+        if (!simState.thermostatClosed) { sText = 'THERMOSTAT CUT-OFF'; sClass = 'bg-amber-100 text-amber-800'; }
+        else if (!simState.olpClosed) { sText = 'OLP TRIPPED'; sClass = 'bg-red-100 text-red-800'; }
+        else if (isTs && activeFault === 'open_sc') { sText = 'LOCKED ROTOR (HUMMING)'; sClass = 'bg-red-100 text-red-800'; }
+        else if (simState.rpm < 75) { sText = 'STARTING'; sClass = 'bg-orange-100 text-orange-800'; }
+        else if (isTs && activeFault === 'stuck_relay') { sText = 'SC OVERHEATING!'; sClass = 'bg-red-100 text-red-800'; }
+        else { sText = 'RUNNING'; sClass = 'bg-emerald-100 text-emerald-800'; }
+      }
+      sBadge.textContent = sText;
+      sBadge.className = `inline-block text-center px-2 py-1 rounded-md text-xs font-extrabold ${sClass}`;
+
+      // Bottom Toggle Buttons
+      const btnT = document.getElementById('btn-thermostat-state');
+      btnT.textContent = simState.thermostatClosed ? 'CLOSED' : 'OPEN';
+      btnT.className = simState.thermostatClosed ? 'px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800' : 'px-1.5 py-0.5 rounded bg-red-100 text-red-800';
+
+      const btnO = document.getElementById('btn-olp-state');
+      btnO.textContent = simState.olpClosed ? 'NORMAL' : 'TRIPPED';
+      btnO.className = simState.olpClosed ? 'px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800' : 'px-1.5 py-0.5 rounded bg-red-100 text-red-800';
+    }
+
+    // 100ms Simulation Loop
+    setInterval(() => {
+      const rateScale = slowMo ? 0.25 : 1.0;
+      const isTs = activeTab === 'troubleshoot';
+      const hasControlPower = simState.powerOn && simState.thermostatClosed;
+      const compPowered = hasControlPower && simState.olpClosed;
+      const prevRelay = simState.relayContact12Closed;
+      const prevOlp = simState.olpClosed;
+
+      if (!compPowered) {
+        simState.rpm = Math.max(0, simState.rpm - 14 * rateScale);
+        simState.overloadSeconds = 0;
+        if (simState.rpm < 30) simState.relayContact12Closed = true;
+        simState.backEmf = (simState.rpm / 100) * 180;
+        simState.amps = 0;
+      } else {
+        // Compressor is powered
+        if (isTs && activeFault === 'open_sc') {
+          // Locked rotor: cannot start
+          simState.rpm = 0;
+          simState.backEmf = 45;
+          simState.amps = 13.8;
+          simState.relayContact12Closed = true;
+          simState.overloadSeconds += 0.1 * rateScale;
+          if (simState.overloadSeconds >= 4.0) {
+            simState.olpClosed = false;
+            showToast('OLP Tripped due to Locked-Rotor Current!', 'error');
+          }
+        } else {
+          // Normal ramp up
+          const maxRpm = (isTs && activeFault === 'open_rc') ? 88 : 100;
+          if (simState.rpm < maxRpm) simState.rpm = Math.min(maxRpm, simState.rpm + 7.5 * rateScale);
+
+          // Back-EMF climbs smoothly from ~140V to ~285V
+          simState.backEmf = 135 + (simState.rpm / 100) * 150;
+
+          // Relay pickup at 75% RPM (~260V) unless stuck closed
+          if (isTs && activeFault === 'stuck_relay') {
+            simState.relayContact12Closed = true;
+          } else if (simState.rpm >= 75) {
+            simState.relayContact12Closed = false;
+          }
+
+          // Current calculation
+          if (simState.rpm < 75) {
+            simState.amps = 13.5 - (simState.rpm / 75) * 3.0; // LRA ramping down
+          } else if (isTs && activeFault === 'stuck_relay') {
+            simState.amps = 10.6; // SC still in circuit -> overheating!
+            simState.overloadSeconds += 0.1 * rateScale;
+            if (simState.overloadSeconds >= 4.0) {
+              simState.olpClosed = false;
+              showToast('OLP Tripped! Start Capacitor Overheated.', 'error');
+            }
+          } else if (isTs && activeFault === 'open_rc') {
+            simState.amps = 6.4; // Elevated running amps without RC
+          } else {
+            simState.amps = 3.8; // Healthy RLA
+          }
+        }
+      }
+
+      if (prevRelay !== simState.relayContact12Closed || prevOlp !== simState.olpClosed) {
+        renderAll();
+      } else {
+        updateSimulationVisuals();
+      }
+    }, 100);
+
+    // 60fps Rotor Animation
+    function animateRotors() {
+      const speedMult = slowMo ? 0.3 : 1.0;
+      if (simState.powerOn && simState.thermostatClosed) {
+        simState.fanAngle = (simState.fanAngle + 11 * speedMult) % 360;
+        document.getElementById('fan-rotor').style.transform = `rotate(${simState.fanAngle}deg)`;
+      }
+      if (simState.rpm > 0) {
+        simState.compAngle = (simState.compAngle + simState.rpm * 0.14 * speedMult) % 360;
+        document.getElementById('compressor-rotor').style.transform = `rotate(${simState.compAngle}deg)`;
+      }
+      requestAnimationFrame(animateRotors);
+    }
+
+    // =========================================================================
+    // 11. TAB SWITCHING & TROUBLESHOOTING FAULTS
+    // =========================================================================
+    function switchTab(tab) {
+      if (activeTab === tab) return;
+      activeTab = tab;
+      simState.powerOn = false;
+      simState.rpm = 0;
+      simState.overloadSeconds = 0;
+      simState.relayContact12Closed = true;
+      updatePowerButtonUI();
+
+      const tabW = document.getElementById('tab-wiring');
+      const tabT = document.getElementById('tab-troubleshoot');
+      if (tab === 'wiring') {
+        tabW.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold bg-white text-slate-900 shadow-sm transition';
+        tabT.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 transition';
+        document.getElementById('wiring-toolbar').classList.remove('hidden');
+        document.getElementById('troubleshoot-toolbar').classList.add('hidden');
+        document.getElementById('fault-info-card').classList.add('hidden');
+        wires = [...savedUserWires];
+        simState.thermostatClosed = true;
+        simState.olpClosed = true;
+      } else {
+        if (exam.active) stopExamMode();
+        savedUserWires = [...wires];
+        tabT.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold bg-white text-slate-900 shadow-sm transition';
+        tabW.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 transition';
+        document.getElementById('wiring-toolbar').classList.add('hidden');
+        document.getElementById('troubleshoot-toolbar').classList.remove('hidden');
+        document.getElementById('fault-info-card').classList.remove('hidden');
+        autoWireStandard(true);
+        selectFault('normal');
+      }
+      renderAll();
+    }
+
+    function selectFault(faultKey) {
+      activeFault = faultKey;
+      simState.rpm = 0;
+      simState.overloadSeconds = 0;
+      simState.relayContact12Closed = true;
+      simState.thermostatClosed = (faultKey !== 'open_thermostat');
+      simState.olpClosed = (faultKey !== 'olp_tripped');
+
+      document.querySelectorAll('.fault-btn').forEach(btn => {
+        const isSelected = btn.getAttribute('data-fault') === faultKey;
+        btn.className = isSelected
+          ? 'fault-btn px-2.5 py-1 rounded-lg text-xs font-bold border bg-slate-900 text-white border-slate-900 shadow-sm'
+          : 'fault-btn px-2.5 py-1 rounded-lg text-xs font-semibold border bg-white text-slate-700 border-slate-300 hover:bg-slate-50';
+      });
+      updateFaultCard();
+      renderAll();
+    }
+
+    function updateFaultCard() {
+      const doc = FAULT_DOCS[activeFault][lang];
+      document.getElementById('fault-symptom').textContent = doc.symptom;
+      document.getElementById('fault-cause').textContent = doc.cause;
+      document.getElementById('fault-remedy').textContent = doc.remedy;
+    }
+
+    // =========================================================================
+    // 12. EXAM / CHALLENGE MODE
+    // =========================================================================
+    function formatTime(sec) {
+      const m = String(Math.floor(sec / 60)).padStart(2, '0');
+      const s = String(sec % 60).padStart(2, '0');
+      return `${m}:${s}`;
+    }
+
+    function startExamMode() {
+      exam.active = true;
+      exam.seconds = 0;
+      exam.mistakes = 0;
+      hintMode = false;
+      simState.powerOn = false;
+      simState.rpm = 0;
+      wires = [];
+      updatePowerButtonUI();
+
+      document.getElementById('exam-hud').classList.remove('hidden');
+      document.getElementById('exam-timer').textContent = '00:00';
+      document.getElementById('exam-mistakes').textContent = '0';
+      document.getElementById('btn-hint').disabled = true;
+      document.getElementById('btn-hint').classList.add('opacity-40', 'cursor-not-allowed');
+      document.getElementById('btn-autowire').disabled = true;
+      document.getElementById('btn-autowire').classList.add('opacity-40', 'cursor-not-allowed');
+      document.getElementById('exam-btn-label').textContent = t('btnExamExit');
+
+      clearInterval(exam.timerInterval);
+      exam.timerInterval = setInterval(() => {
+        exam.seconds++;
+        document.getElementById('exam-timer').textContent = formatTime(exam.seconds);
+      }, 1000);
+      renderAll();
+    }
+
+    function stopExamMode() {
+      exam.active = false;
+      clearInterval(exam.timerInterval);
+      document.getElementById('exam-hud').classList.add('hidden');
+      document.getElementById('btn-hint').disabled = false;
+      document.getElementById('btn-hint').classList.remove('opacity-40', 'cursor-not-allowed');
+      document.getElementById('btn-autowire').disabled = false;
+      document.getElementById('btn-autowire').classList.remove('opacity-40', 'cursor-not-allowed');
+      document.getElementById('exam-btn-label').textContent = t('btnExam');
+      renderAll();
+    }
+
+    function showExamScorecard(evalRes) {
+      clearInterval(exam.timerInterval);
+      const colorPct = Math.round((evalRes.stdColorMatches / 13) * 100);
+      document.getElementById('score-time').textContent = formatTime(exam.seconds);
+      document.getElementById('score-mistakes').textContent = exam.mistakes;
+      document.getElementById('score-color').textContent = `${colorPct}%`;
+      document.getElementById('score-grade').textContent = exam.mistakes === 0
+        ? (lang === 'en' ? 'EXCELLENT — Zero Mistakes!' : 'മികച്ച പ്രകടനം — തെറ്റുകളില്ല!')
+        : (lang === 'en' ? 'PASS — Circuit Verified & Running' : 'വിജയിച്ചു — സർക്യൂട്ട് ശരിയാണ്');
+      document.getElementById('exam-modal').classList.remove('hidden');
+      stopExamMode();
+    }
+
+    window.closeExamModal = () => document.getElementById('exam-modal').classList.add('hidden');
+
+    // =========================================================================
+    // 13. TAP-TO-LEARN COMPONENT MODAL
+    // =========================================================================
+    window.openComponentModal = (key) => {
+      const info = COMPONENT_INFO[key][lang];
+      document.getElementById('comp-modal-title').textContent = info.title;
+      document.getElementById('comp-modal-desc').textContent = info.desc;
+      document.getElementById('comp-modal-terminals').textContent = info.terminals;
+      document.getElementById('component-modal').classList.remove('hidden');
+    };
+    window.closeComponentModal = () => document.getElementById('component-modal').classList.add('hidden');
+
+    // =========================================================================
+    // 14. EVENT LISTENERS
+    // =========================================================================
+    document.getElementById('tab-wiring').addEventListener('click', () => switchTab('wiring'));
+    document.getElementById('tab-troubleshoot').addEventListener('click', () => switchTab('troubleshoot'));
+
+    document.querySelectorAll('.fault-btn').forEach(btn => {
+      btn.addEventListener('click', () => selectFault(btn.getAttribute('data-fault')));
+    });
+
+    document.getElementById('btn-reset-olp-fault').addEventListener('click', () => {
+      simState.olpClosed = true;
+      simState.overloadSeconds = 0;
+      renderAll();
+    });
+
+    // Wire Color Selector
+    document.querySelectorAll('.color-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        selectedWireColor = btn.getAttribute('data-color');
+        document.querySelectorAll('.color-btn').forEach(b => {
+          const active = b.getAttribute('data-color') === selectedWireColor;
+          b.classList.toggle('border-slate-900', active);
+          b.classList.toggle('bg-slate-200', active);
+          b.classList.toggle('border-transparent', !active);
+          b.classList.toggle('bg-white', !active);
+        });
+      });
+    });
+
+    // Apply Standard Colors button
+    document.getElementById('btn-apply-std-colors').addEventListener('click', () => {
+      const evalRes = evaluateWiring();
+      wires.forEach(w => {
+        const step = evalRes.bestConfig.edgeMap.get(w.key);
+        if (step) w.color = step.stdColor;
+      });
+      renderAll();
+      showToast(t('msgStdColorsApplied'), 'success');
+    });
+
+    // Hint Toggle
+    document.getElementById('btn-hint').addEventListener('click', () => {
+      if (exam.active) return;
+      hintMode = !hintMode;
+      document.getElementById('hint-btn-label').textContent = hintMode ? (lang === 'en' ? 'Hint: ON' : 'സൂചന: ON') : (lang === 'en' ? 'Hint: OFF' : 'സൂചന: OFF');
+      document.getElementById('btn-hint').className = hintMode
+        ? 'px-2.5 py-1 rounded-lg text-xs font-bold border border-amber-400 bg-amber-100 text-amber-900 transition'
+        : 'px-2.5 py-1 rounded-lg text-xs font-semibold border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition';
+      renderAll();
+    });
+
+    document.getElementById('btn-clear-wrong').addEventListener('click', () => {
+      if (simState.powerOn) return;
+      const evalRes = evaluateWiring();
+      wires = wires.filter(w => !evalRes.wrongSet.has(w.key));
+      renderAll();
+    });
+
+    document.getElementById('btn-autowire').addEventListener('click', () => {
+      if (exam.active || simState.powerOn) return;
+      autoWireStandard(false);
+    });
+
+    document.getElementById('btn-undo').addEventListener('click', () => {
+      if (simState.powerOn) { showToast(t('msgTurnPowerOff'), 'info'); return; }
+      if (wires.length > 0) { wires.pop(); renderAll(); }
+    });
+
+    document.getElementById('btn-reset').addEventListener('click', () => {
+      simState.powerOn = false; simState.rpm = 0; simState.relayContact12Closed = true;
+      simState.thermostatClosed = true; simState.olpClosed = true;
+      wires = []; selectedTerminal = null;
+      updatePowerButtonUI(); updateSelectedTerminalUI(); renderAll();
+    });
+
+    document.getElementById('btn-exam').addEventListener('click', () => {
+      if (exam.active) stopExamMode(); else startExamMode();
+    });
+
+    // Slow-Mo Toggle
+    document.getElementById('btn-slowmo').addEventListener('click', () => {
+      slowMo = !slowMo;
+      document.documentElement.style.setProperty('--flow-dur', slowMo ? '2.4s' : '0.65s');
+      document.getElementById('slowmo-label').textContent = slowMo ? (lang === 'en' ? 'Slow-Mo 0.25x' : 'സ്ലോ-മോ 0.25x') : (lang === 'en' ? 'Normal 1x' : 'സാധാരണ 1x');
+      document.getElementById('btn-slowmo').className = slowMo
+        ? 'px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold border border-sky-400 bg-sky-100 text-sky-900 transition'
+        : 'px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition';
+    });
+
+    // Malayalam Toggle
+    document.getElementById('btn-lang').addEventListener('click', () => {
+      lang = lang === 'en' ? 'ml' : 'en';
+      applyTranslations();
+    });
+
+    // Landscape Button & Portrait Dismiss
+    document.getElementById('btn-landscape').addEventListener('click', async () => {
+      try {
+        if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+          await document.documentElement.requestFullscreen();
+        }
+        if (screen.orientation && screen.orientation.lock) {
+          await screen.orientation.lock('landscape');
+        } else {
+          showToast(t('msgLandscapeFallback'), 'info');
+        }
+      } catch {
+        showToast(t('msgLandscapeFallback'), 'info');
+      }
+    });
+    document.getElementById('btn-dismiss-portrait').addEventListener('click', () => {
+      document.getElementById('portrait-banner').classList.remove('show-prompt');
+    });
+
+    // Power Button
+    function updatePowerButtonUI() {
+      const btn = document.getElementById('btn-power');
+      document.getElementById('power-btn-label').textContent = simState.powerOn ? (lang === 'en' ? 'Power: ON' : 'പവർ: ON') : (lang === 'en' ? 'Power: OFF' : 'പവർ: OFF');
+      btn.className = simState.powerOn
+        ? 'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold border border-emerald-700 bg-emerald-600 text-white hover:bg-emerald-700 active:scale-95 transition flex items-center gap-1.5 shadow-sm'
+        : 'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold border border-slate-700 bg-slate-800 text-white hover:bg-slate-900 active:scale-95 transition flex items-center gap-1.5 shadow-sm';
+    }
+
+    document.getElementById('btn-power').addEventListener('click', () => {
+      if (!simState.powerOn) {
+        const evalRes = evaluateWiring();
+        if (!evalRes.isComplete) {
+          if (exam.active) {
+            exam.mistakes++;
+            document.getElementById('exam-mistakes').textContent = exam.mistakes;
+          }
+          showToast(t('msgWiringError'), 'error');
+          return;
+        }
+        simState.powerOn = true;
+        simState.overloadSeconds = 0;
+        selectedTerminal = null;
+        updateSelectedTerminalUI();
+        showToast(t('msgPowerOn'), 'success');
+        if (exam.active) showExamScorecard(evalRes);
+      } else {
+        simState.powerOn = false;
+        showToast(t('msgPowerOff'), 'info');
+      }
+      updatePowerButtonUI();
+      renderAll();
+    });
+
+    // Thermostat & OLP Toggles
+    function toggleThermostat() { simState.thermostatClosed = !simState.thermostatClosed; renderAll(); }
+    function toggleOlp() { simState.olpClosed = !simState.olpClosed; simState.overloadSeconds = 0; renderAll(); }
+    window.toggleThermostatFromSVG = toggleThermostat;
+    window.toggleOlpFromSVG = toggleOlp;
+    document.getElementById('btn-thermostat').addEventListener('click', toggleThermostat);
+    document.getElementById('btn-olp').addEventListener('click', toggleOlp);
+
+    // =========================================================================
+    // 15. INITIALIZE ON LOAD
+    // =========================================================================
+    window.onload = function () {
+      renderTerminals();
+      applyTranslations();
+      requestAnimationFrame(animateRotors);
+    };
+  </script>
+</body>
+</html>
